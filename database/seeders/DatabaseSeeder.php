@@ -15,6 +15,10 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             DepartmentSeeder::class,
             CategorySeeder::class,
+            PrioritySeeder::class,
+            TicketStatusSeeder::class,
+            SlaRuleSeeder::class,
+            TagSeeder::class,
             HelpdeskSeeder::class,
         ]);
     }

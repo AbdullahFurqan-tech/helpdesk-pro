@@ -7,6 +7,7 @@ use App\Enums\TicketStatus;
 use App\Models\Category;
 use App\Models\Department;
 use App\Models\Role;
+use App\Models\Tag;
 use App\Models\Ticket;
 use App\Models\TicketAssignment;
 use App\Models\TicketAttachment;
@@ -258,6 +259,14 @@ class HelpdeskSeeder extends Seeder
 
         $resolvedAt = $status->isFinal() ? $cursor->copy()->addMinutes(15) : null;
         $closedAt = $status === TicketStatus::Closed ? $cursor->copy()->addDays(1) : null;
+
+        $tagPool = Tag::query()->pluck('id');
+
+        if ($tagPool->isNotEmpty() && fake()->boolean(70)) {
+            $ticket->tags()->syncWithoutDetaching(
+                $tagPool->random(fake()->numberBetween(1, min(2, $tagPool->count())))->all()
+            );
+        }
 
         $ticket->forceFill([
             'first_response_at' => $firstAgentReply,

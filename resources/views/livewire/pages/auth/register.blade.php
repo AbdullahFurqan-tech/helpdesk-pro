@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\Auth;
@@ -11,9 +12,18 @@ use Livewire\Volt\Component;
 new #[Layout('layouts.guest')] class extends Component
 {
     public string $name = '';
+
     public string $email = '';
+
     public string $password = '';
+
     public string $password_confirmation = '';
+
+    /**
+     * Which side of the desk the account is signing up for.
+     * Customers open tickets; agents work them. Admins are provisioned internally.
+     */
+    public string $account_type = 'requester';
 
     /**
      * Handle an incoming registration request.
@@ -24,11 +34,29 @@ new #[Layout('layouts.guest')] class extends Component
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'string', 'confirmed', Rules\Password::defaults()],
+            'account_type' => ['required', 'in:requester,agent'],
         ]);
 
         $validated['password'] = Hash::make($validated['password']);
 
-        event(new Registered($user = User::create($validated)));
+        $role = Role::query()->firstOrCreate(
+            ['name' => $validated['account_type']],
+            [
+                'label' => $validated['account_type'] === 'agent' ? 'Support Agent' : 'Requester',
+                'description' => $validated['account_type'] === 'agent'
+                    ? 'Handles, replies to and resolves assigned tickets.'
+                    : 'Opens tickets and follows their progress.',
+            ],
+        );
+
+        unset($validated['account_type']);
+
+        $user = User::create($validated + [
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+
+        event(new Registered($user));
 
         Auth::login($user);
 
@@ -38,8 +66,35 @@ new #[Layout('layouts.guest')] class extends Component
 
 <div>
     <form wire:submit="register">
-        <!-- Name -->
+        <!-- Account type -->
         <div>
+            <x-input-label :value="__('I am signing up as')" />
+
+            <div class="mt-2 grid grid-cols-2 gap-2">
+                <label class="cursor-pointer">
+                    <input type="radio" name="account_type" value="requester" wire:model="account_type" class="peer sr-only">
+                    <span class="block rounded-lg border border-slate-200 px-3 py-2.5 text-center text-sm font-medium text-slate-600 transition peer-checked:border-indigo-500 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 dark:border-slate-700 dark:text-slate-300 dark:peer-checked:bg-indigo-500/10 dark:peer-checked:text-indigo-300">
+                        {{ __('Customer') }}
+                    </span>
+                </label>
+
+                <label class="cursor-pointer">
+                    <input type="radio" name="account_type" value="agent" wire:model="account_type" class="peer sr-only">
+                    <span class="block rounded-lg border border-slate-200 px-3 py-2.5 text-center text-sm font-medium text-slate-600 transition peer-checked:border-indigo-500 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 dark:border-slate-700 dark:text-slate-300 dark:peer-checked:bg-indigo-500/10 dark:peer-checked:text-indigo-300">
+                        {{ __('Support agent') }}
+                    </span>
+                </label>
+            </div>
+
+            <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                {{ __('Customers open and follow tickets. Agents work the shared queue.') }}
+            </p>
+
+            <x-input-error :messages="$errors->get('account_type')" class="mt-2" />
+        </div>
+
+        <!-- Name -->
+        <div class="mt-4">
             <x-input-label for="name" :value="__('Name')" />
             <x-text-input wire:model="name" id="name" class="block mt-1 w-full" type="text" name="name" required autofocus autocomplete="name" />
             <x-input-error :messages="$errors->get('name')" class="mt-2" />

@@ -130,4 +130,22 @@ class User extends Authenticatable
     {
         return $this->hasRole(Role::AGENT);
     }
+
+    public function isRequester(): bool
+    {
+        return $this->hasRole(Role::REQUESTER);
+    }
+
+    /**
+     * Admins and agents work the queue; requesters only see their own tickets.
+     */
+    public function canManageTickets(): bool
+    {
+        return $this->isAdmin() || $this->isAgent();
+    }
+
+    public function roleLabel(): string
+    {
+        return $this->role?->label ?? __('Member');
+    }
 }

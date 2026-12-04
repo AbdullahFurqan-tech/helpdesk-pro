@@ -14,7 +14,34 @@
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
+@layer base {
+    /* Numeric columns line up when the font has tabular figures. */
+    .tabular-nums {
+        font-variant-numeric: tabular-nums;
+    }
+
+    ::selection {
+        background-color: rgb(99 102 241 / 0.2);
+    }
+}
+
 /* Keeps Alpine-controlled elements hidden until Alpine boots. */
 [x-cloak] {
     display: none !important;
+}
+
+/* Slimmer scrollbars inside the shell panels. */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(148 163 184 / 0.45) transparent;
+}
+
+*::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+    background-color: rgb(148 163 184 / 0.4);
+    border-radius: 9999px;
 }

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -149,6 +150,14 @@ class Ticket extends Model
     }
 
     /**
+     * @return BelongsToMany<Tag, $this>
+     */
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class)->withTimestamps();
+    }
+
+    /**
      * @param  Builder<Ticket>  $query
      */
     public function scopeActive(Builder $query): void
@@ -177,5 +186,15 @@ class Ticket extends Model
         return $this->due_at !== null
             && $this->due_at->isPast()
             && ! $this->status->isFinal();
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->status === TicketStatus::Closed;
+    }
+
+    public function isFinal(): bool
+    {
+        return $this->status->isFinal();
     }
 }
