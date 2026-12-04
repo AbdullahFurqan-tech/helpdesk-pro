@@ -2,9 +2,10 @@
 
 namespace Database\Factories;
 
+use App\Models\Department;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
@@ -28,18 +29,55 @@ class UserFactory extends Factory
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
+            'password' => static::$password ??= 'password',
             'remember_token' => Str::random(10),
+            'job_title' => fake()->jobTitle(),
+            'is_active' => true,
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
+    public function admin(): static
+    {
+        return $this->state(fn () => ['role_id' => $this->roleId(Role::ADMIN)]);
+    }
+
+    public function agent(): static
+    {
+        return $this->state(fn () => [
+            'role_id' => $this->roleId(Role::AGENT),
+            'department_id' => Department::query()->value('id') ?? Department::factory(),
+        ]);
+    }
+
+    public function requester(): static
+    {
+        return $this->state(fn () => [
+            'role_id' => $this->roleId(Role::REQUESTER),
+            'department_id' => Department::factory(),
+        ]);
+    }
+
+    public function inactive(): static
+    {
+        return $this->state(fn () => ['is_active' => false]);
+    }
+
     public function unverified(): static
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
         ]);
+    }
+
+    /**
+     * Resolve (or create) the role with the given name.
+     */
+    protected function roleId(string $name): int
+    {
+        return Role::query()->where('name', $name)->value('id')
+            ?? Role::query()->create([
+                'name' => $name,
+                'label' => Str::headline($name),
+            ])->id;
     }
 }
