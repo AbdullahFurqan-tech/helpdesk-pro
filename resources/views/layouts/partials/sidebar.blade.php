@@ -1,8 +1,35 @@
 @php
-    $navItems = [
-        ['route' => 'dashboard', 'label' => 'Dashboard', 'icon' => 'dashboard'],
-        ['route' => 'profile', 'label' => 'Profile', 'icon' => 'user'],
+    $user = auth()->user();
+    $isAdmin = $user?->isAdmin() ?? false;
+    $isStaff = $user?->canManageTickets() ?? false;
+
+    $workspace = [
+        ['route' => 'dashboard', 'label' => __('Dashboard'), 'icon' => 'dashboard', 'active' => 'dashboard'],
+        ['route' => 'tickets.index', 'label' => __('Tickets'), 'icon' => 'inbox', 'active' => 'tickets.*', 'badge' => $openTickets ?? null],
     ];
+
+    if ($isStaff) {
+        $workspace[] = ['route' => 'departments.index', 'label' => __('Departments'), 'icon' => 'building', 'active' => 'departments.*'];
+        $workspace[] = ['route' => 'categories.index', 'label' => __('Categories'), 'icon' => 'tag', 'active' => 'categories.*'];
+        $workspace[] = ['route' => 'team.index', 'label' => __('Team'), 'icon' => 'users', 'active' => 'team.*'];
+    }
+
+    $sections = [__('Workspace') => $workspace];
+
+    if ($isAdmin) {
+        $sections[__('Administration')] = [
+            ['route' => 'users.index', 'label' => __('Users'), 'icon' => 'user', 'active' => 'users.index'],
+            ['route' => 'analytics.index', 'label' => __('Analytics'), 'icon' => 'chart', 'active' => 'analytics.*'],
+            ['route' => 'audit.index', 'label' => __('Audit log'), 'icon' => 'shield', 'active' => 'audit.*'],
+        ];
+
+        $sections[__('Settings')] = [
+            ['route' => 'settings.priorities', 'label' => __('Priorities'), 'icon' => 'flag', 'active' => 'settings.priorities*'],
+            ['route' => 'settings.statuses', 'label' => __('Statuses'), 'icon' => 'sparkles', 'active' => 'settings.statuses*'],
+            ['route' => 'settings.sla', 'label' => __('SLA rules'), 'icon' => 'clock', 'active' => 'settings.sla*'],
+            ['route' => 'settings.tags', 'label' => __('Tags'), 'icon' => 'tag', 'active' => 'settings.tags*'],
+        ];
+    }
 @endphp
 
 {{-- Mobile backdrop --}}
@@ -11,21 +38,24 @@
     x-show="sidebarOpen"
     x-transition.opacity.duration.200ms
     @click="sidebarOpen = false"
-    class="fixed inset-0 z-30 bg-slate-900/60 backdrop-blur-sm lg:hidden"
+    class="fixed inset-0 z-30 bg-slate-950/50 backdrop-blur-sm lg:hidden"
 ></div>
 
 <aside
-    class="fixed inset-y-0 start-0 z-40 flex w-64 flex-col border-e border-slate-200 bg-white transition-[width,transform] duration-200 ease-out dark:border-slate-800 dark:bg-slate-900"
-    :class="[sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0', collapsed ? 'lg:w-20' : 'lg:w-64']"
+    class="fixed inset-y-0 start-0 z-40 flex w-64 flex-col border-e border-slate-200/80 bg-white transition-[width,transform] duration-200 ease-out dark:border-slate-800/80 dark:bg-slate-900"
+    :class="[sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0', collapsed ? 'lg:w-[76px]' : 'lg:w-64']"
 >
     {{-- Brand --}}
-    <div class="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4 dark:border-slate-800">
+    <div class="flex h-16 shrink-0 items-center gap-3 px-4">
         <a href="{{ route('dashboard') }}" class="flex min-w-0 items-center gap-3">
-            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-bold text-white shadow-sm">
+            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600 text-[13px] font-bold text-white shadow-sm shadow-indigo-600/25">
                 HD
             </span>
-            <span class="truncate text-sm font-semibold text-slate-900 dark:text-white" :class="collapsed ? 'lg:hidden' : ''">
-                {{ config('app.name') }}
+            <span class="min-w-0" :class="collapsed ? 'lg:hidden' : ''">
+                <span class="block truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
+                    {{ config('app.name') }}
+                </span>
+                <span class="block truncate text-[11px] text-slate-400 dark:text-slate-500">{{ __('Support workspace') }}</span>
             </span>
         </a>
 
@@ -40,36 +70,72 @@
     </div>
 
     {{-- Navigation --}}
-    <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        @foreach ($navItems as $item)
-            @php $active = request()->routeIs($item['route']); @endphp
+    <nav class="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+        @foreach ($sections as $heading => $items)
+            <div>
+                <p
+                    class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500"
+                    :class="collapsed ? 'lg:hidden' : ''"
+                >
+                    {{ $heading }}
+                </p>
 
-            <a
-                href="{{ route($item['route']) }}"
-                title="{{ $item['label'] }}"
-                @class([
-                    'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                    'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300' => $active,
-                    'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100' => ! $active,
-                ])
-                :class="collapsed ? 'lg:justify-center lg:px-2' : ''"
-            >
-                <x-nav-icon :name="$item['icon']" />
-                <span class="truncate" :class="collapsed ? 'lg:hidden' : ''">{{ $item['label'] }}</span>
-            </a>
+                <div class="space-y-1">
+                    @foreach ($items as $item)
+                        @php $isActive = request()->routeIs($item['active']); @endphp
+
+                        <a
+                            href="{{ route($item['route']) }}"
+                            title="{{ $item['label'] }}"
+                            @class([
+                                'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                                'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300' => $isActive,
+                                'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100' => ! $isActive,
+                            ])
+                            :class="collapsed ? 'lg:justify-center lg:px-2' : ''"
+                        >
+                            <x-nav-icon :name="$item['icon']" class="h-[18px] w-[18px]" />
+
+                            <span class="flex-1 truncate" :class="collapsed ? 'lg:hidden' : ''">{{ $item['label'] }}</span>
+
+                            @if (! empty($item['badge']))
+                                <span
+                                    class="rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums {{ $isActive ? 'bg-indigo-600/10 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-200' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }}"
+                                    :class="collapsed ? 'lg:hidden' : ''"
+                                >
+                                    {{ $item['badge'] }}
+                                </span>
+                            @endif
+                        </a>
+                    @endforeach
+                </div>
+            </div>
         @endforeach
     </nav>
 
     {{-- Signed-in user --}}
-    <div class="shrink-0 border-t border-slate-200 p-3 dark:border-slate-800">
-        <div class="flex items-center gap-3 rounded-lg px-2 py-1.5" :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
-            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-                {{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}
-            </span>
-            <div class="min-w-0" :class="collapsed ? 'lg:hidden' : ''">
-                <p class="truncate text-xs font-semibold text-slate-900 dark:text-white">{{ auth()->user()->name }}</p>
-                <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ auth()->user()->email }}</p>
+    <div class="shrink-0 border-t border-slate-200/80 p-3 dark:border-slate-800/80">
+        <div
+            class="flex items-center gap-3 rounded-xl px-2 py-2"
+            :class="collapsed ? 'lg:justify-center lg:px-0' : ''"
+        >
+            <x-avatar :user="$user" size="md" />
+
+            <div class="min-w-0 flex-1" :class="collapsed ? 'lg:hidden' : ''">
+                <p class="truncate text-xs font-semibold text-slate-900 dark:text-white">{{ $user?->name }}</p>
+                <p class="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                    {{ $user?->roleLabel() }}
+                </p>
             </div>
+
+            <a
+                href="{{ route('profile') }}"
+                class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                :class="collapsed ? 'lg:hidden' : ''"
+                title="{{ __('Account settings') }}"
+            >
+                <x-nav-icon name="user" class="h-4 w-4" />
+            </a>
         </div>
     </div>
 </aside>

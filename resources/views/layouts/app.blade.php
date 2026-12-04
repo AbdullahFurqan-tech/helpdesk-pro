@@ -22,7 +22,7 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @livewireStyles
     </head>
-    <body class="font-sans antialiased text-slate-800 dark:text-slate-200">
+    <body class="font-sans antialiased text-slate-800 selection:bg-indigo-500/20 dark:text-slate-200">
         <div
             x-data="{
                 sidebarOpen: false,
@@ -32,15 +32,36 @@
                     localStorage.setItem('sidebar-collapsed', this.collapsed ? '1' : '0');
                 },
             }"
-            class="min-h-screen bg-slate-100 dark:bg-slate-950"
+            class="min-h-screen bg-slate-50 dark:bg-slate-950"
         >
             @include('layouts.partials.sidebar')
 
-            <div class="flex min-h-screen flex-col transition-[padding] duration-200 ease-out" :class="collapsed ? 'lg:pl-20' : 'lg:pl-64'">
+            <div class="flex min-h-screen flex-col transition-[padding] duration-200 ease-out" :class="collapsed ? 'lg:pl-[76px]' : 'lg:pl-64'">
                 @include('layouts.partials.topbar')
 
-                <main class="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+                <main class="flex-1 px-4 py-7 sm:px-6 lg:px-8">
                     <div class="mx-auto w-full max-w-7xl">
+                        @if (session('success') || session('error'))
+                            <div
+                                x-data="{ show: true }"
+                                x-show="show"
+                                x-init="setTimeout(() => show = false, 6000)"
+                                x-transition.opacity
+                                @class([
+                                    'mb-4 flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-sm',
+                                    'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200' => session('success'),
+                                    'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200' => ! session('success'),
+                                ])
+                            >
+                                <x-nav-icon :name="session('success') ? 'check' : 'alert'" class="mt-0.5 h-4 w-4" />
+                                <p class="flex-1">{{ session('success') ?? session('error') }}</p>
+
+                                <button type="button" @click="show = false" class="opacity-60 transition hover:opacity-100" aria-label="{{ __('Dismiss') }}">
+                                    <x-nav-icon name="close" class="h-4 w-4" />
+                                </button>
+                            </div>
+                        @endif
+
                         {{ $slot }}
                     </div>
                 </main>

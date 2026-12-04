@@ -1,18 +1,100 @@
 <?php
 
+use App\Http\Controllers\AnalyticsController;
+use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PriorityController;
+use App\Http\Controllers\SlaRuleController;
+use App\Http\Controllers\StatusSettingController;
+use App\Http\Controllers\TagController;
+use App\Http\Controllers\TeamController;
+use App\Http\Controllers\TicketController;
+use App\Http\Controllers\TicketReplyController;
+use App\Http\Controllers\UserController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome');
 
-Route::view('dashboard', 'dashboard')
-    ->middleware(['auth', 'verified'])
-    ->name('dashboard');
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
 
-Route::view('profile', 'profile')
-    ->middleware(['auth'])
-    ->name('profile');
+    // Tickets: everyone can open one and follow their own.
+    Route::get('tickets', [TicketController::class, 'index'])->name('tickets.index');
+    Route::get('tickets/create', [TicketController::class, 'create'])->name('tickets.create');
+    Route::post('tickets', [TicketController::class, 'store'])->name('tickets.store');
+    Route::get('tickets/{ticket}', [TicketController::class, 'show'])->whereNumber('ticket')->name('tickets.show');
+    Route::post('tickets/{ticket}/replies', [TicketReplyController::class, 'store'])->name('tickets.replies.store');
+    Route::post('tickets/{ticket}/close', [TicketController::class, 'close'])->name('tickets.close');
+    Route::post('tickets/{ticket}/reopen', [TicketController::class, 'reopen'])->name('tickets.reopen');
+    Route::get('tickets/{ticket}/attachments/{attachment}', [TicketController::class, 'downloadAttachment'])
+        ->whereNumber(['ticket', 'attachment'])
+        ->name('tickets.attachments.download');
+
+    // Agent actions.
+    Route::middleware('can:manage-tickets')->group(function () {
+        Route::patch('tickets/{ticket}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
+        Route::patch('tickets/{ticket}/priority', [TicketController::class, 'updatePriority'])->name('tickets.priority');
+        Route::patch('tickets/{ticket}/assign', [TicketController::class, 'assign'])->name('tickets.assign');
+        Route::patch('tickets/{ticket}/tags', [TicketController::class, 'updateTags'])->name('tickets.tags');
+    });
+
+    // Directories: everyone can browse, admins can edit.
+    Route::get('departments', [DepartmentController::class, 'index'])->name('departments.index');
+    Route::get('categories', [CategoryController::class, 'index'])->name('categories.index');
+    Route::get('team', [TeamController::class, 'index'])->name('team.index');
+
+    Route::middleware('can:view-customer-history')->group(function () {
+        Route::get('customers/{user}', [UserController::class, 'show'])->whereNumber('user')->name('users.show');
+    });
+
+    Route::post('notifications/read', [NotificationController::class, 'markAllRead'])->name('notifications.read');
+
+    Route::view('profile', 'profile')->name('profile');
+
+    // Administration.
+    Route::middleware('can:admin')->group(function () {
+        Route::get('users', [UserController::class, 'index'])->name('users.index');
+        Route::get('users/create', [UserController::class, 'create'])->name('users.create');
+        Route::post('users', [UserController::class, 'store'])->name('users.store');
+        Route::get('users/{user}/edit', [UserController::class, 'edit'])->whereNumber('user')->name('users.edit');
+        Route::patch('users/{user}', [UserController::class, 'update'])->whereNumber('user')->name('users.update');
+
+        Route::get('departments/create', [DepartmentController::class, 'create'])->name('departments.create');
+        Route::post('departments', [DepartmentController::class, 'store'])->name('departments.store');
+        Route::get('departments/{department}/edit', [DepartmentController::class, 'edit'])->whereNumber('department')->name('departments.edit');
+        Route::patch('departments/{department}', [DepartmentController::class, 'update'])->whereNumber('department')->name('departments.update');
+        Route::delete('departments/{department}', [DepartmentController::class, 'destroy'])->whereNumber('department')->name('departments.destroy');
+
+        Route::get('categories/create', [CategoryController::class, 'create'])->name('categories.create');
+        Route::post('categories', [CategoryController::class, 'store'])->name('categories.store');
+        Route::get('categories/{category}/edit', [CategoryController::class, 'edit'])->whereNumber('category')->name('categories.edit');
+        Route::patch('categories/{category}', [CategoryController::class, 'update'])->whereNumber('category')->name('categories.update');
+        Route::delete('categories/{category}', [CategoryController::class, 'destroy'])->whereNumber('category')->name('categories.destroy');
+
+        Route::get('analytics', [AnalyticsController::class, 'index'])->name('analytics.index');
+        Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit.index');
+
+        Route::get('settings/priorities', [PriorityController::class, 'index'])->name('settings.priorities');
+        Route::patch('settings/priorities/{priority}', [PriorityController::class, 'update'])->whereNumber('priority')->name('settings.priorities.update');
+
+        Route::get('settings/statuses', [StatusSettingController::class, 'index'])->name('settings.statuses');
+        Route::patch('settings/statuses/{status}', [StatusSettingController::class, 'update'])->whereNumber('status')->name('settings.statuses.update');
+
+        Route::get('settings/sla', [SlaRuleController::class, 'index'])->name('settings.sla');
+        Route::post('settings/sla', [SlaRuleController::class, 'store'])->name('settings.sla.store');
+        Route::patch('settings/sla/{rule}', [SlaRuleController::class, 'update'])->whereNumber('rule')->name('settings.sla.update');
+        Route::delete('settings/sla/{rule}', [SlaRuleController::class, 'destroy'])->whereNumber('rule')->name('settings.sla.destroy');
+
+        Route::get('settings/tags', [TagController::class, 'index'])->name('settings.tags');
+        Route::post('settings/tags', [TagController::class, 'store'])->name('settings.tags.store');
+        Route::delete('settings/tags/{tag}', [TagController::class, 'destroy'])->whereNumber('tag')->name('settings.tags.destroy');
+    });
+});
 
 Route::post('logout', function (Request $request) {
     Auth::guard('web')->logout();
