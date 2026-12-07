@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Enums\Permission;
 use App\Models\Ticket;
+use App\Models\TicketAttachment;
 use App\Models\User;
 
 /**
@@ -98,6 +99,37 @@ class TicketPolicy
     public function downloadAttachment(User $user, Ticket $ticket): bool
     {
         return $this->view($user, $ticket);
+    }
+
+    /**
+     * An attachment is only readable with the ticket, and an attachment on an
+     * internal note stays internal even when the ticket itself is visible.
+     */
+    public function viewAttachment(User $user, Ticket $ticket, TicketAttachment $attachment): bool
+    {
+        if ((int) $attachment->ticket_id !== (int) $ticket->getKey() || ! $this->downloadAttachment($user, $ticket)) {
+            return false;
+        }
+
+        if ($attachment->reply?->is_internal === true) {
+            return $this->addInternalNote($user, $ticket);
+        }
+
+        return true;
+    }
+
+    /**
+     * The uploader can take a file back, and staff can clean up the thread,
+     * but a settled ticket keeps its evidence.
+     */
+    public function deleteAttachment(User $user, Ticket $ticket, TicketAttachment $attachment): bool
+    {
+        if ($ticket->isFinal() || ! $this->viewAttachment($user, $ticket, $attachment)) {
+            return false;
+        }
+
+        return (int) $attachment->uploaded_by === (int) $user->getKey()
+            || $this->addInternalNote($user, $ticket);
     }
 
     /**

@@ -6,6 +6,8 @@ This repository contains **Phase 1 — Project Foundation & UI** (application sk
 
 **Phase 5 — Livewire ticket interface** turns the queue and the ticket detail screen into interactive components: searching, filtering, sorting and pagination, plus status, priority, assignment and routing updates, all happen in place without a full page reload.
 
+**Phase 6 — Replies, internal notes and attachments** turns each ticket into a conversation: requesters and agents reply in a Livewire thread, agents and administrators can switch a message to an internal note that the requester never sees, and every message can carry validated, privately stored attachments that are downloaded (or deleted) only through the authorising route.
+
 ## Requirements
 
 - PHP 8.2+
@@ -37,7 +39,7 @@ composer run dev
 
 The application is then available at <http://127.0.0.1:8000>. Register an account at `/register` — the form asks whether you are signing up as a **customer** or a **support agent**, and stores the matching role on the account. Sign in at `/login`.
 
-Attachment downloads use the public storage disk, so run `php artisan storage:link` once after installing.
+Ticket attachments are written to a private storage disk (outside the web root) and served only through the authorising download route, so `php artisan storage:link` is not required for them. Set `HELPDESK_ATTACHMENT_DISK` to use a different disk.
 
 Seeded demo accounts (all with password `password`):
 
@@ -60,6 +62,8 @@ Seeded demo accounts (all with password `password`):
 | Dashboard | Live KPIs (open, in progress, resolved in the last 30 days, average first response), overdue and unassigned counters, status distribution, recent tickets and agent workload |
 | Ticket queue | Live search across reference/subject/body, filters for status, priority, department and assignee, sorting and pagination — all without a page reload — plus responsive table/card layouts |
 | Ticket detail | Original request, full conversation with internal notes flagged and hidden from requesters, attachment download, metadata, tags, requester/agent context, department routing and an activity timeline |
+| Conversation | `TicketConversation` renders the original request, the public replies and the agent-only notes as one thread, and posts new messages in place: a staff reply claims an open ticket, a requester reply restarts a pending one, and only a public staff reply counts as the first response |
+| Attachments | Up to five files per message, 10 MB each, limited to images, PDF, text/log/CSV, Office documents and ZIP; the type and size are checked again on the server, files get a random path and a sanitised display name, and uploads on internal notes stay hidden from requesters |
 | Customer workflow | Open a ticket (category, priority, description, up to five attachments with a due date derived from the SLA), reply, close and reopen; only your own tickets are visible |
 | Agent workflow | Reply or add an internal note, change status and priority, assign/reassign with a routing note, add tags, read full customer history, filter the queue by "assigned to me" or "unassigned" |
 | Admin console | User management (create, edit, role, department, activate/deactivate), department and category CRUD, priority targets, status availability, SLA rules, tags |
@@ -79,7 +83,8 @@ app/
                              # categories, team, analytics, audit log, settings, notifications
   Http/Controllers/Auth/     # Breeze authentication controllers
   Models/                    # Eloquent models for the whole schema
-  Support/                   # AuditLogger, TicketMeta (lookups), TicketWorkflow (ticket writes)
+  Support/                   # AuditLogger, TicketMeta (lookups), TicketWorkflow (ticket writes),
+                             # TicketAttachments (validation, private storage, safe names, deletion)
   Livewire/                  # Auth and profile components, plus Livewire/Tickets/*
   View/Components/           # AppLayout / GuestLayout component classes
 resources/
@@ -102,7 +107,7 @@ resources/
     team/                    # Team directory
     livewire/                # Volt auth and profile components
     livewire/tickets/        # TicketList, TicketSearch, TicketFilters, TicketCreate,
-                             # TicketDetails, TicketStatus and TicketAssignment views
+                             # TicketDetails, TicketStatus, TicketAssignment and TicketConversation views
 routes/
   web.php                    # Dashboard, tickets, directories, notifications, profile, logout
   auth.php                   # Breeze auth routes (Volt)
@@ -188,6 +193,8 @@ The authorization suite lives in `tests/Feature/Authorization`: the role matrix 
 
 The Livewire suite (`tests/Feature/LivewireTicketsTest.php`) covers the interactive queue (visibility, live search, filters, sorting), the search and filter events, status/priority updates, assignment and department routing, permission enforcement inside the components, and the create form with attachments.
 
+The conversation suite (`tests/Feature/TicketConversationTest.php`) covers public replies and internal notes, the status and first-response rules, private attachment storage, sanitised file names, rejection of disallowed/oversized/excessive uploads, download authorization (including files on internal notes), attachment deletion by the uploader and by staff, and the settled-ticket guard.
+
 ## Seeding
 
 ```bash
@@ -206,8 +213,9 @@ php artisan db:seed                 # reference data + demo data only
 - **Phase 4 — Administration** (users, departments, categories, priorities, statuses, SLA rules, tags, analytics, audit log) ✅
 - **Roles & authorization** (permissions, gates, policies, middleware, role management, authorization tests) ✅
 - **Phase 4 — Ticket management** (creation with attachments, listing and filters, detail, assignment, status and priority changes, category selection, department routing) ✅
-- **Phase 5 — Livewire ticket interface** (interactive list, search, filters, sorting, pagination, in-place status/priority/assignment updates and create form) ✅ (current)
-- Phase 6 onward: notifications on ticket activity, canned responses, email ingestion, knowledge base.
+- **Phase 5 — Livewire ticket interface** (interactive list, search, filters, sorting, pagination, in-place status/priority/assignment updates and create form) ✅
+- **Phase 6 — Replies, internal notes and attachments** (Livewire conversation, public replies, agent-only notes, validated private uploads, authorised downloads and deletion) ✅ (current)
+- Phase 7 onward: notifications on ticket activity, canned responses, email ingestion, knowledge base.
 
 ## License
 
