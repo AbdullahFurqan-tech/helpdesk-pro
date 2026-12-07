@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Enums\Permission;
+use App\Enums\SlaStatus;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
+use App\Support\SlaTracker;
 use Database\Factories\TicketFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -30,6 +32,9 @@ class Ticket extends Model
         'status',
         'priority',
         'due_at',
+        'response_due_at',
+        'sla_status',
+        'escalated_at',
         'first_response_at',
         'last_reply_at',
         'resolved_at',
@@ -45,6 +50,9 @@ class Ticket extends Model
             'status' => TicketStatus::class,
             'priority' => TicketPriority::class,
             'due_at' => 'datetime',
+            'response_due_at' => 'datetime',
+            'sla_status' => SlaStatus::class,
+            'escalated_at' => 'datetime',
             'first_response_at' => 'datetime',
             'last_reply_at' => 'datetime',
             'resolved_at' => 'datetime',
@@ -209,6 +217,43 @@ class Ticket extends Model
         return $this->due_at !== null
             && $this->due_at->isPast()
             && ! $this->status->isFinal();
+    }
+
+    /**
+     * The response clock, stopped once a public staff reply landed.
+     */
+    public function responseSlaState(): SlaStatus
+    {
+        if ($this->first_response_at !== null || $this->status->isFinal()) {
+            return SlaStatus::Normal;
+        }
+
+        return SlaTracker::state($this->response_due_at, $this->created_at);
+    }
+
+    /**
+     * The resolution clock, stopped once the ticket was resolved.
+     */
+    public function resolutionSlaState(): SlaStatus
+    {
+        if ($this->resolved_at !== null || $this->status->isFinal()) {
+            return SlaStatus::Normal;
+        }
+
+        return SlaTracker::state($this->due_at, $this->created_at);
+    }
+
+    /**
+     * The live SLA state, always recomputed from the deadlines.
+     */
+    public function slaState(): SlaStatus
+    {
+        return SlaStatus::worst($this->responseSlaState(), $this->resolutionSlaState());
+    }
+
+    public function isSlaBreached(): bool
+    {
+        return $this->slaState() === SlaStatus::Breached;
     }
 
     public function isClosed(): bool

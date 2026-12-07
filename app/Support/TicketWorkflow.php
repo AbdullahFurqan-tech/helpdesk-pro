@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\SlaStatus;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Events\TicketAssigned;
@@ -45,7 +46,9 @@ final class TicketWorkflow
                 'category_id' => $category->id,
                 'status' => TicketStatus::Open,
                 'priority' => $priority,
-                'due_at' => now()->addHours(TicketMeta::resolutionHours($priority, $departmentId)),
+                'response_due_at' => SlaTracker::responseDeadline($priority, $departmentId),
+                'due_at' => SlaTracker::resolutionDeadline($priority, $departmentId),
+                'sla_status' => SlaStatus::Normal,
             ]);
 
             TicketStatusHistory::query()->create([
@@ -186,11 +189,16 @@ final class TicketWorkflow
             return __('Priority is already :priority.', ['priority' => $next->label()]);
         }
 
+        // A new priority restarts both clocks, because the promise changed.
         $ticket->forceFill([
             'priority' => $next,
+            'response_due_at' => $ticket->isFinal()
+                ? $ticket->response_due_at
+                : SlaTracker::responseDeadline($next, $ticket->department_id),
             'due_at' => $ticket->isFinal()
                 ? $ticket->due_at
-                : now()->addHours(TicketMeta::resolutionHours($next, $ticket->department_id)),
+                : SlaTracker::resolutionDeadline($next, $ticket->department_id),
+            'sla_status' => $ticket->isFinal() ? $ticket->sla_status : SlaStatus::Normal,
         ])->save();
 
         AuditLogger::record('ticket.priority', $ticket, __(':name changed :ref priority from :from to :to.', [
@@ -233,11 +241,16 @@ final class TicketWorkflow
 
         $previous = $ticket->department?->name;
 
+        // The destination department's SLA rules decide the new deadlines.
         $ticket->forceFill([
             'department_id' => $departmentId,
+            'response_due_at' => $ticket->isFinal()
+                ? $ticket->response_due_at
+                : SlaTracker::responseDeadline($ticket->priority, $departmentId),
             'due_at' => $ticket->isFinal()
                 ? $ticket->due_at
-                : now()->addHours(TicketMeta::resolutionHours($ticket->priority, $departmentId)),
+                : SlaTracker::resolutionDeadline($ticket->priority, $departmentId),
+            'sla_status' => $ticket->isFinal() ? $ticket->sla_status : SlaStatus::Normal,
         ])->save();
 
         $ticket->load('department');

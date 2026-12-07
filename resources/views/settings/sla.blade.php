@@ -113,6 +113,36 @@
         </div>
 
         <div class="space-y-4">
+            <x-panel :title="__('How the clocks work')" :description="__('Every ticket runs two clocks from the moment it is opened.')">
+                <dl class="space-y-3 text-xs">
+                    <div class="flex items-start justify-between gap-3">
+                        <dt class="text-slate-500 dark:text-slate-400">{{ __('Response clock') }}</dt>
+                        <dd class="text-end font-medium text-slate-800 dark:text-slate-200">{{ __('Stops at the first public staff reply') }}</dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-3">
+                        <dt class="text-slate-500 dark:text-slate-400">{{ __('Resolution clock') }}</dt>
+                        <dd class="text-end font-medium text-slate-800 dark:text-slate-200">{{ __('Stops when the ticket is resolved') }}</dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-3">
+                        <dt class="text-slate-500 dark:text-slate-400">{{ __('At risk') }}</dt>
+                        <dd class="text-end font-medium text-slate-800 dark:text-slate-200">
+                            {{ __('Last :percent% of the window (minimum :minutes minutes)', [
+                                'percent' => config('helpdesk.sla.at_risk_percent'),
+                                'minutes' => config('helpdesk.sla.at_risk_min_minutes'),
+                            ]) }}
+                        </dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-3">
+                        <dt class="text-slate-500 dark:text-slate-400">{{ __('Breached') }}</dt>
+                        <dd class="text-end font-medium text-slate-800 dark:text-slate-200">{{ __('The deadline has passed') }}</dd>
+                    </div>
+                </dl>
+
+                <p class="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                    {{ __('The scheduler checks every five minutes and escalates a breach once. Run it with php artisan schedule:work.') }}
+                </p>
+            </x-panel>
+
             <x-panel :title="__('Add a rule')">
                 <form method="POST" action="{{ route('settings.sla.store') }}" class="space-y-3">
                     @csrf

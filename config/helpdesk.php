@@ -45,4 +45,22 @@ return [
         'queue' => env('HELPDESK_NOTIFICATION_QUEUE', 'notifications'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | SLA clocks
+    |--------------------------------------------------------------------------
+    |
+    | A ticket becomes "at risk" when the time left on a running clock falls
+    | inside the warning window: this percentage of the whole window, but never
+    | less than the floor. The scheduled check (php artisan schedule:work) writes
+    | the state to the ticket and escalates the first breach.
+    |
+    */
+
+    'sla' => [
+        'at_risk_percent' => (int) env('HELPDESK_SLA_AT_RISK_PERCENT', 25),
+
+        'at_risk_min_minutes' => (int) env('HELPDESK_SLA_AT_RISK_MIN_MINUTES', 15),
+    ],
+
 ];

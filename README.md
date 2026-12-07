@@ -8,6 +8,8 @@ This repository contains **Phase 1 — Project Foundation & UI** (application sk
 
 **Phase 6 — Replies, internal notes and attachments** turns each ticket into a conversation: requesters and agents reply in a Livewire thread, agents and administrators can switch a message to an internal note that the requester never sees, and every message can carry validated, privately stored attachments that are downloaded (or deleted) only through the authorising route.
 
+**Phase 8 — SLA management and the scheduler** puts every ticket on two clocks: a response deadline and a resolution deadline derived from the winning SLA rule. A five-minute scheduled check marks tickets normal, at risk or breached, and escalates the first breach automatically.
+
 ## Requirements
 
 - PHP 8.2+
@@ -73,6 +75,9 @@ Seeded demo accounts (all with password `password`):
 | Shell | Role-aware grouped sidebar with live open-ticket counter, global ticket search, notification bell with unread count and mark-all-read |
 | Notifications | Ticket events fan out to database and email notifications, delivered by queued jobs with retries and backoff on their own `notifications` queue |
 | Failed jobs | A delivery that exhausts its retries is kept in `failed_jobs` with the exception and its ticket context, ready to inspect and replay |
+| SLA management | Every ticket runs a response clock (stops at the first public staff reply) and a resolution clock (stops when resolved), both derived from the most specific active SLA rule; the live state is normal, at risk or breached |
+| Scheduler | `php artisan schedule:work` runs `helpdesk:check-sla` every five minutes without overlapping, writing the SLA snapshot and raising the breach event |
+| Automatic escalation | A missed deadline moves the ticket one priority step up once, stamps `escalated_at`, writes the audit entry and notifies the administrators and the assigned agent |
 
 ## Project structure
 
@@ -85,8 +90,10 @@ app/
                              # categories, team, analytics, audit log, settings, notifications
   Http/Controllers/Auth/     # Breeze authentication controllers
   Models/                    # Eloquent models for the whole schema
+  Console/Commands/          # helpdesk:check-sla — the scheduled SLA sweep and escalation
   Support/                   # AuditLogger, TicketMeta (lookups), TicketWorkflow (ticket writes),
-                             # TicketAttachments (validation, private storage, safe names, deletion)
+                             # TicketAttachments (validation, private storage, safe names, deletion),
+                             # SlaTracker (deadlines, states, sweep, escalation trigger)
   Events/                    # TicketCreated, TicketAssigned, TicketReplied, TicketStatusChanged
   Listeners/                 # SendTicketCreatedNotification, NotifyAssignedAgent,
                              # NotifyCustomerOfReply, NotifyCustomerOfStatusChange
@@ -119,6 +126,7 @@ resources/
     mail/                    # Ticket receipt email sent by SendEmailJob
 routes/
   web.php                    # Dashboard, tickets, directories, notifications, profile, logout
+  console.php                # Scheduled commands (the five-minute SLA check)
   auth.php                   # Breeze auth routes (Volt)
 ```
 
@@ -131,7 +139,7 @@ routes/
 | `permissions` / `permission_role` | Every ability in the desk, and the role → permission matrix that grants it |
 | `departments` | Support teams, with an optional routing email |
 | `categories` | Per-department ticket categories |
-| `tickets` | Requester, assigned agent, department, category, status, priority and lifecycle timestamps |
+| `tickets` | Requester, assigned agent, department, category, status, priority, lifecycle timestamps, both SLA deadlines, the SLA state snapshot and the escalation marker |
 | `ticket_replies` | Thread replies, with an `is_internal` flag for agent-only notes |
 | `ticket_attachments` | Files attached to a ticket and/or a specific reply |
 | `ticket_status_histories` | Immutable status transition log |
@@ -211,6 +219,40 @@ php artisan queue:retry all   # replay them once the cause is fixed
 php artisan queue:flush       # discard them
 ```
 
+## SLA management and the scheduler
+
+Every ticket runs two clocks from the moment it is opened:
+
+| Clock | Starts | Stops | Stored in |
+| --- | --- | --- | --- |
+| Response | the ticket is opened | the first public staff reply | `response_due_at` |
+| Resolution | the ticket is opened | the ticket is resolved | `due_at` |
+
+**SLA rules** (`/settings/sla`) decide how long each clock runs. The most specific active rule wins — department plus priority, then department, then priority, then the desk default — and the priority's own targets are the fallback. Changing a ticket's priority or routing it to another department restarts both clocks from the new rules; a settled ticket keeps the deadlines it already had.
+
+A ticket's state is recalculated from its deadlines, never trusted from the row:
+
+| State | Meaning |
+| --- | --- |
+| Normal | outside the warning window |
+| At risk | inside the last share of the window — a quarter by default, with a 15-minute floor |
+| Breached | the deadline has passed |
+
+`App\Support\SlaTracker` owns the calculation. `HELPDESK_SLA_AT_RISK_PERCENT` and `HELPDESK_SLA_AT_RISK_MIN_MINUTES` tune the warning window. The ticket page shows both deadlines, the state and any escalation; the queue shows a badge and can be filtered by SLA state.
+
+**Scheduler.** `php artisan schedule:work` (or cron in production) runs `helpdesk:check-sla` every five minutes, without overlapping. The command walks the active tickets, writes the current state to `tickets.sla_status` — the snapshot the queue filter and the analytics screen read — and dispatches `SlaBreached` the first time a deadline is missed.
+
+**Automatic escalation.** `EscalateSlaBreach` reacts to that event once per ticket: the priority moves one step up (urgent stays urgent), `escalated_at` is stamped, the change is written to the audit log, and the administrators plus the assigned agent receive a `SlaBreachedNotification` through the queued job. The deadline itself is not extended — the promise was already missed, so only the attention changes.
+
+```bash
+php artisan schedule:work          # keep the scheduler running while developing
+php artisan helpdesk:check-sla     # or run one sweep by hand
+```
+
+`composer run dev` starts the scheduler alongside the server, queue worker and Vite.
+
+An example: an urgent ticket opened at 10:00 under a 1-hour response / 4-hour resolution rule is due for an answer at 11:00 and for resolution at 14:00; it turns at risk inside the warning window and breaches at 14:00 if it is still unresolved.
+
 ## Theming notes
 
 Dark mode uses a `.dark` class on `<html>` (see the `@custom-variant dark` rule in `resources/css/app.css`). The class is applied by an inline script in the layouts before first paint for both the application and guest shells, so there is no flash of the wrong theme on load.
@@ -230,6 +272,8 @@ The authorization suite lives in `tests/Feature/Authorization`: the role matrix 
 The Livewire suite (`tests/Feature/LivewireTicketsTest.php`) covers the interactive queue (visibility, live search, filters, sorting), the search and filter events, status/priority updates, assignment and department routing, permission enforcement inside the components, and the create form with attachments.
 
 The notification suite (`tests/Feature/TicketNotificationTest.php`) covers the event → listener → job chain for all four events: which accounts are queued a notification, that internal notes never reach the customer, the unassigned-reply fallback, the receipt email, the database payload, deactivated accounts being skipped, and the failure logging behind `failed_jobs`.
+
+The SLA suite (`tests/Feature/SlaTest.php`) covers deadline resolution from a rule, the normal → at risk → breached progression, the response clock stopping after the first reply, the scheduled sweep escalating exactly once, settled tickets never being escalated, priority changes restarting both clocks, the queue filter and the scheduler registration.
 
 The conversation suite (`tests/Feature/TicketConversationTest.php`) covers public replies and internal notes, the status and first-response rules, private attachment storage, sanitised file names, rejection of disallowed/oversized/excessive uploads, download authorization (including files on internal notes), attachment deletion by the uploader and by staff, and the settled-ticket guard.
 
@@ -253,8 +297,9 @@ php artisan db:seed                 # reference data + demo data only
 - **Phase 4 — Ticket management** (creation with attachments, listing and filters, detail, assignment, status and priority changes, category selection, department routing) ✅
 - **Phase 5 — Livewire ticket interface** (interactive list, search, filters, sorting, pagination, in-place status/priority/assignment updates and create form) ✅
 - **Phase 6 — Replies, internal notes and attachments** (Livewire conversation, public replies, agent-only notes, validated private uploads, authorised downloads and deletion) ✅
-- **Phase 7 — Notifications, events and queues** (domain events, listeners, database + email notifications, queued jobs, retries and failed jobs) ✅ (current)
-- Phase 8 onward: canned responses, email ingestion, knowledge base, reporting exports.
+- **Phase 7 — Notifications, events and queues** (domain events, listeners, database + email notifications, queued jobs, retries and failed jobs) ✅
+- **Phase 8 — SLA management and scheduler** (response and resolution deadlines, normal/at risk/breached states, scheduled sweep, automatic escalation with notification) ✅ (current)
+- Phase 9 onward: canned responses, email ingestion, knowledge base, reporting exports.
 
 ## License
 

@@ -3,6 +3,10 @@
         <x-status-badge :status="$ticket->status" />
         <x-priority-badge :priority="$ticket->priority" />
 
+        @if ($ticket->slaState() !== \App\Enums\SlaStatus::Normal)
+            <x-sla-badge :state="$ticket->slaState()" />
+        @endif
+
         @if ($ticket->isOverdue())
             <span class="rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
                 {{ __('Overdue') }}
@@ -60,14 +64,26 @@
             </div>
 
             <div class="flex items-center justify-between gap-3">
-                <dt class="text-slate-500 dark:text-slate-400">{{ __('SLA') }}</dt>
+                <dt class="text-slate-500 dark:text-slate-400">{{ __('SLA rule') }}</dt>
                 <dd class="font-medium text-slate-800 dark:text-slate-200">{{ $slaRule?->name ?? __('None') }}</dd>
             </div>
 
             <div class="flex items-center justify-between gap-3">
-                <dt class="text-slate-500 dark:text-slate-400">{{ __('Due') }}</dt>
-                <dd class="font-medium {{ $ticket->isOverdue() ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200' }}">
-                    {{ $ticket->due_at?->format('M j, Y') ?? '—' }}
+                <dt class="text-slate-500 dark:text-slate-400">{{ __('SLA state') }}</dt>
+                <dd><x-sla-badge :state="$ticket->slaState()" /></dd>
+            </div>
+
+            <div class="flex items-center justify-between gap-3">
+                <dt class="text-slate-500 dark:text-slate-400">{{ __('Response due') }}</dt>
+                <dd class="font-medium {{ $ticket->responseSlaState() === \App\Enums\SlaStatus::Breached ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200' }}">
+                    {{ $ticket->response_due_at?->format('M j, H:i') ?? '—' }}
+                </dd>
+            </div>
+
+            <div class="flex items-center justify-between gap-3">
+                <dt class="text-slate-500 dark:text-slate-400">{{ __('Resolution due') }}</dt>
+                <dd class="font-medium {{ $ticket->resolutionSlaState() === \App\Enums\SlaStatus::Breached ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200' }}">
+                    {{ $ticket->due_at?->format('M j, H:i') ?? '—' }}
                 </dd>
             </div>
 

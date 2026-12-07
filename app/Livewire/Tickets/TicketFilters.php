@@ -2,11 +2,11 @@
 
 namespace App\Livewire\Tickets;
 
+use App\Enums\SlaStatus;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Models\Department;
 use Illuminate\Contracts\View\View;
-use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -24,6 +24,8 @@ class TicketFilters extends Component
 
     public string $assignee = '';
 
+    public string $sla = '';
+
     public string $sort = 'newest';
 
     /**
@@ -31,7 +33,7 @@ class TicketFilters extends Component
      */
     public function updated(string $property): void
     {
-        if (in_array($property, ['status', 'priority', 'department', 'assignee', 'sort'], true)) {
+        if (in_array($property, ['status', 'priority', 'department', 'assignee', 'sla', 'sort'], true)) {
             $this->dispatchFilters();
         }
     }
@@ -42,6 +44,7 @@ class TicketFilters extends Component
         $this->priority = '';
         $this->department = '';
         $this->assignee = '';
+        $this->sla = '';
         $this->sort = 'newest';
 
         // Ask the sibling search input to clear itself too.
@@ -58,6 +61,7 @@ class TicketFilters extends Component
             priority: $this->priority,
             department: $this->department,
             assignee: $this->assignee,
+            sla: $this->sla,
             sort: $this->sort,
         );
     }
@@ -71,6 +75,7 @@ class TicketFilters extends Component
                 ->get(['id', 'name']),
             'statuses' => TicketStatus::cases(),
             'priorities' => TicketPriority::cases(),
+            'slaStates' => SlaStatus::cases(),
         ]);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\SlaStatus;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Models\Department;
@@ -58,6 +59,13 @@ class AnalyticsController extends Controller
         $dueTracked = Ticket::query()->whereNotNull('due_at')->whereNotNull('resolved_at')->get(['due_at', 'resolved_at']);
         $onTime = $dueTracked->filter(fn (Ticket $ticket) => $ticket->resolved_at->lessThanOrEqualTo($ticket->due_at))->count();
 
+        // Written by the five-minute SLA check, so this is the last known state.
+        $slaCounts = Ticket::query()
+            ->active()
+            ->selectRaw('sla_status, count(*) as total')
+            ->groupBy('sla_status')
+            ->pluck('total', 'sla_status');
+
         return view('analytics.index', [
             'totals' => [
                 'tickets' => Ticket::query()->count(),
@@ -81,6 +89,8 @@ class AnalyticsController extends Controller
             'priorityCounts' => $priorityCounts,
             'statuses' => TicketStatus::cases(),
             'priorities' => TicketPriority::cases(),
+            'slaStates' => SlaStatus::cases(),
+            'slaCounts' => $slaCounts,
             'departments' => Department::query()
                 ->withCount(['tickets'])
                 ->orderByDesc('tickets_count')
