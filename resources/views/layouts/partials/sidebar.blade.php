@@ -23,6 +23,7 @@
     }
 
     if ($can('reports.view')) {
+        $administration[] = ['route' => 'reports.index', 'label' => __('Reports'), 'icon' => 'chart', 'active' => 'reports.*'];
         $administration[] = ['route' => 'analytics.index', 'label' => __('Analytics'), 'icon' => 'chart', 'active' => 'analytics.*'];
         $administration[] = ['route' => 'audit.index', 'label' => __('Audit log'), 'icon' => 'shield', 'active' => 'audit.*'];
     }

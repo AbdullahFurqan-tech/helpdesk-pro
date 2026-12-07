@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PriorityController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SlaRuleController;
 use App\Http\Controllers\StatusSettingController;
@@ -98,6 +99,15 @@ Route::middleware(['auth', 'verified', 'active'])->group(function () {
 
     Route::middleware('permission:reports.view')->group(function () {
         Route::get('analytics', [AnalyticsController::class, 'index'])->name('analytics.index');
+
+        Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('reports/volume', [ReportController::class, 'volume'])->name('reports.volume');
+        Route::get('reports/resolution-time', [ReportController::class, 'resolutionTime'])->name('reports.resolution');
+        Route::get('reports/agents', [ReportController::class, 'agents'])->name('reports.agents');
+        Route::get('reports/departments', [ReportController::class, 'departments'])->name('reports.departments');
+        Route::get('reports/sla', [ReportController::class, 'sla'])->name('reports.sla');
+        Route::get('reports/customers', [ReportController::class, 'customers'])->name('reports.customers');
+
         Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit.index');
     });
 
