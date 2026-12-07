@@ -70,6 +70,11 @@ class TicketPolicy
         return $user->hasPermission(Permission::UpdateTicketPriority) && $this->view($user, $ticket);
     }
 
+    public function updateDepartment(User $user, Ticket $ticket): bool
+    {
+        return $user->hasPermission(Permission::AssignTickets) && $this->view($user, $ticket);
+    }
+
     public function updateTags(User $user, Ticket $ticket): bool
     {
         return $user->hasPermission(Permission::UpdateTicketTags) && $this->view($user, $ticket);

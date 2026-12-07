@@ -50,6 +50,9 @@ Route::middleware(['auth', 'verified', 'active'])->group(function () {
     Route::patch('tickets/{ticket}/assign', [TicketController::class, 'assign'])
         ->middleware('permission:tickets.assign')
         ->name('tickets.assign');
+    Route::patch('tickets/{ticket}/department', [TicketController::class, 'updateDepartment'])
+        ->middleware('permission:tickets.assign')
+        ->name('tickets.department');
     Route::patch('tickets/{ticket}/tags', [TicketController::class, 'updateTags'])
         ->middleware('permission:tickets.update-tags')
         ->name('tickets.tags');
