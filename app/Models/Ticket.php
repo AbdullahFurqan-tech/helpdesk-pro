@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Permission;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use Database\Factories\TicketFactory;
@@ -179,6 +180,28 @@ class Ticket extends Model
     public function scopeUnassigned(Builder $query): void
     {
         $query->whereNull('assigned_to');
+    }
+
+    /**
+     * Limit a query to the tickets this user is allowed to read.
+     *
+     * @param  Builder<Ticket>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if ($user->hasPermission(Permission::ViewAllTickets)) {
+            return;
+        }
+
+        if ($user->hasPermission(Permission::ViewAssignedTickets)) {
+            $query->where(function (Builder $query) use ($user): void {
+                $query->where('assigned_to', $user->getKey())->orWhereNull('assigned_to');
+            });
+
+            return;
+        }
+
+        $query->where('user_id', $user->getKey());
     }
 
     public function isOverdue(): bool

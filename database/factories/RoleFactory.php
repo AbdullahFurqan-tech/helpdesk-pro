@@ -27,6 +27,16 @@ class RoleFactory extends Factory
         ];
     }
 
+    /**
+     * Give freshly created roles the permissions they ship with.
+     */
+    public function configure(): static
+    {
+        return $this->afterCreating(function (Role $role): void {
+            $role->syncDefaultPermissions();
+        });
+    }
+
     public function admin(): static
     {
         return $this->state(fn () => [

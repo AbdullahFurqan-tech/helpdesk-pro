@@ -15,6 +15,8 @@ class CategoryController extends Controller
 {
     public function index(Request $request): View
     {
+        $this->authorize('viewAny', Category::class);
+
         $department = $request->integer('department') ?: null;
 
         return view('categories.index', [
@@ -31,6 +33,8 @@ class CategoryController extends Controller
 
     public function create(Request $request): View
     {
+        $this->authorize('create', Category::class);
+
         return view('categories.create', [
             'category' => new Category(['is_active' => true, 'department_id' => $request->integer('department') ?: null]),
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
@@ -39,6 +43,8 @@ class CategoryController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->authorize('create', Category::class);
+
         $validated = $this->validateCategory($request);
 
         $category = Category::query()->create($validated + ['slug' => $this->uniqueSlug($validated['name'])]);
@@ -55,6 +61,8 @@ class CategoryController extends Controller
 
     public function edit(Category $category): View
     {
+        $this->authorize('update', $category);
+
         return view('categories.edit', [
             'category' => $category,
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
@@ -63,6 +71,8 @@ class CategoryController extends Controller
 
     public function update(Request $request, Category $category): RedirectResponse
     {
+        $this->authorize('update', $category);
+
         $validated = $this->validateCategory($request, $category);
 
         if ($category->name !== $validated['name']) {
@@ -83,6 +93,8 @@ class CategoryController extends Controller
 
     public function destroy(Request $request, Category $category): RedirectResponse
     {
+        $this->authorize('delete', $category);
+
         if ($category->tickets()->exists()) {
             return back()->with('error', __(':name is still used by tickets. Deactivate it instead.', [
                 'name' => $category->name,

@@ -70,14 +70,19 @@ class UserFactory extends Factory
     }
 
     /**
-     * Resolve (or create) the role with the given name.
+     * Resolve (or create) the role with the given name, seeding its defaults.
      */
     protected function roleId(string $name): int
     {
-        return Role::query()->where('name', $name)->value('id')
-            ?? Role::query()->create([
-                'name' => $name,
-                'label' => Str::headline($name),
-            ])->id;
+        $role = Role::query()->firstOrCreate(
+            ['name' => $name],
+            ['label' => Str::headline($name)],
+        );
+
+        if (! $role->permissions()->exists()) {
+            $role->syncDefaultPermissions();
+        }
+
+        return $role->id;
     }
 }

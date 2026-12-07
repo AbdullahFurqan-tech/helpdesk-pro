@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="title">{{ __('Departments') }}</x-slot>
 
-    @php $isAdmin = auth()->user()->isAdmin(); @endphp
+    @php $isAdmin = auth()->user()->hasPermission('departments.manage'); @endphp
 
     <x-page-header
         :title="__('Departments')"

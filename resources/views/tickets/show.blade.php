@@ -42,6 +42,7 @@
 
         <div class="flex shrink-0 flex-wrap items-center gap-2">
             @if ($ticket->isClosed())
+                @can('reopen', $ticket)
                 <form method="POST" action="{{ route('tickets.reopen', $ticket) }}">
                     @csrf
                     <button
@@ -52,7 +53,9 @@
                         {{ __('Reopen ticket') }}
                     </button>
                 </form>
+                @endcan
             @else
+                @can('close', $ticket)
                 <form method="POST" action="{{ route('tickets.close', $ticket) }}">
                     @csrf
                     <button
@@ -63,6 +66,7 @@
                         {{ __('Close ticket') }}
                     </button>
                 </form>
+                @endcan
             @endif
         </div>
     </div>
@@ -203,7 +207,7 @@
                                     >
                                 </label>
 
-                                @if ($canManage)
+                                @if ($canInternal)
                                     <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
                                         <input type="checkbox" name="is_internal" value="1" class="rounded border-amber-300 text-amber-600 focus:ring-amber-500" @checked(old('is_internal'))>
                                         {{ __('Internal note (hidden from the requester)') }}
@@ -233,7 +237,7 @@
                         <dd class="flex min-w-0 items-center gap-2 text-end">
                             <x-avatar :user="$ticket->requester" size="xs" />
 
-                            @if ($canManage && $ticket->requester)
+                            @if ($canViewRequester)
                                 <a href="{{ route('users.show', $ticket->requester) }}" class="truncate font-medium text-indigo-600 hover:underline dark:text-indigo-300">
                                     {{ $ticket->requester->name }}
                                 </a>
@@ -365,6 +369,7 @@
                             </button>
                         </form>
 
+                        @if ($canAssign)
                         <form method="POST" action="{{ route('tickets.assign', $ticket) }}" class="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
                             @csrf
                             @method('PATCH')
@@ -396,6 +401,7 @@
                                 {{ __('Save assignment') }}
                             </button>
                         </form>
+                        @endif
 
                         <form method="POST" action="{{ route('tickets.tags', $ticket) }}" class="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
                             @csrf
@@ -435,7 +441,7 @@
                             </dd>
                         </div>
 
-                        @if ($canManage && $ticket->requester)
+                        @if ($canViewRequester)
                             <div>
                                 <a href="{{ route('users.show', $ticket->requester) }}" class="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-300">
                                     {{ __('View full customer history') }} →

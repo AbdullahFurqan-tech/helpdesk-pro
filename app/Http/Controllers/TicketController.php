@@ -30,6 +30,8 @@ class TicketController extends Controller
 {
     public function index(Request $request): View
     {
+        $this->authorize('viewAny', Ticket::class);
+
         $user = $request->user();
         $canManage = $user->canManageTickets();
 
@@ -46,7 +48,7 @@ class TicketController extends Controller
 
         $tickets = Ticket::query()
             ->with(['requester', 'agent', 'department', 'category', 'tags'])
-            ->when(! $canManage, fn (Builder $query) => $query->where('user_id', $user->id))
+            ->visibleTo($user)
             ->when($filters['q'] ?? null, function (Builder $query, string $term): void {
                 $query->where(function (Builder $query) use ($term): void {
                     $query->where('reference', 'like', "%{$term}%")
@@ -90,6 +92,8 @@ class TicketController extends Controller
 
     public function create(Request $request): View
     {
+        $this->authorize('create', Ticket::class);
+
         return view('tickets.create', [
             'categories' => Category::query()
                 ->where('is_active', true)
@@ -102,6 +106,8 @@ class TicketController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->authorize('create', Ticket::class);
+
         $user = $request->user();
         $allowed = array_map(fn (TicketPriority $priority) => $priority->value, TicketMeta::activePriorities());
 
@@ -160,9 +166,13 @@ class TicketController extends Controller
     public function show(Request $request, Ticket $ticket): View
     {
         $user = $request->user();
-        $canManage = $user->canManageTickets();
 
-        abort_if(! $canManage && $ticket->user_id !== $user->id, 403);
+        $this->authorize('view', $ticket);
+
+        $canManage = $user->can('updateStatus', $ticket);
+        $canAssign = $user->can('assign', $ticket);
+        $canInternal = $user->can('addInternalNote', $ticket);
+        $canViewRequester = $ticket->requester !== null && $user->can('view', $ticket->requester);
 
         $ticket->load([
             'requester',
@@ -186,9 +196,12 @@ class TicketController extends Controller
             'ticket' => $ticket,
             'replies' => $replies,
             'canManage' => $canManage,
+            'canAssign' => $canAssign,
+            'canInternal' => $canInternal,
+            'canViewRequester' => $canViewRequester,
             'statuses' => TicketMeta::transitions($ticket->status),
             'priorities' => TicketMeta::activePriorities(),
-            'agents' => $canManage
+            'agents' => $canAssign
                 ? User::query()
                     ->where('is_active', true)
                     ->whereHas('role', fn (Builder $query) => $query->whereIn('name', ['agent', 'admin']))
@@ -214,7 +227,7 @@ class TicketController extends Controller
 
     public function updateStatus(Request $request, Ticket $ticket): RedirectResponse
     {
-        $this->authorizeManagement($request);
+        $this->authorize('updateStatus', $ticket);
 
         $validated = $request->validate([
             'status' => ['required', Rule::enum(TicketStatus::class)],
@@ -247,7 +260,7 @@ class TicketController extends Controller
 
     public function updatePriority(Request $request, Ticket $ticket): RedirectResponse
     {
-        $this->authorizeManagement($request);
+        $this->authorize('updatePriority', $ticket);
 
         $allowed = array_map(fn (TicketPriority $priority) => $priority->value, TicketMeta::activePriorities());
 
@@ -282,7 +295,7 @@ class TicketController extends Controller
 
     public function assign(Request $request, Ticket $ticket): RedirectResponse
     {
-        $this->authorizeManagement($request);
+        $this->authorize('assign', $ticket);
 
         $validated = $request->validate([
             'assigned_to' => ['nullable', 'integer', Rule::exists('users', 'id')],
@@ -313,7 +326,7 @@ class TicketController extends Controller
 
     public function updateTags(Request $request, Ticket $ticket): RedirectResponse
     {
-        $this->authorizeManagement($request);
+        $this->authorize('updateTags', $ticket);
 
         $validated = $request->validate([
             'tags' => ['nullable', 'string', 'max:255'],
@@ -342,7 +355,7 @@ class TicketController extends Controller
 
     public function close(Request $request, Ticket $ticket): RedirectResponse
     {
-        $this->authorizeOwnerOrStaff($request, $ticket);
+        $this->authorize('close', $ticket);
 
         if ($ticket->isClosed()) {
             return back()->with('success', __('This ticket is already closed.'));
@@ -368,7 +381,7 @@ class TicketController extends Controller
 
     public function reopen(Request $request, Ticket $ticket): RedirectResponse
     {
-        $this->authorizeOwnerOrStaff($request, $ticket);
+        $this->authorize('reopen', $ticket);
 
         if (! $ticket->isFinal()) {
             return back()->with('success', __('This ticket is already open.'));
@@ -396,9 +409,7 @@ class TicketController extends Controller
     {
         abort_unless($attachment->ticket_id === $ticket->id, 404);
 
-        $user = $request->user();
-
-        abort_if(! $user->canManageTickets() && $ticket->user_id !== $user->id, 403);
+        $this->authorize('downloadAttachment', $ticket);
 
         $disk = Storage::disk('public');
 
@@ -436,17 +447,5 @@ class TicketController extends Controller
             'to_status' => $to,
             'note' => $note,
         ]);
-    }
-
-    private function authorizeManagement(Request $request): void
-    {
-        abort_unless($request->user()->canManageTickets(), 403);
-    }
-
-    private function authorizeOwnerOrStaff(Request $request, Ticket $ticket): void
-    {
-        $user = $request->user();
-
-        abort_if(! $user->canManageTickets() && $ticket->user_id !== $user->id, 403);
     }
 }

@@ -49,6 +49,10 @@ new #[Layout('layouts.guest')] class extends Component
             ],
         );
 
+        if (! $role->permissions()->exists()) {
+            $role->syncDefaultPermissions();
+        }
+
         unset($validated['account_type']);
 
         $user = User::create($validated + [

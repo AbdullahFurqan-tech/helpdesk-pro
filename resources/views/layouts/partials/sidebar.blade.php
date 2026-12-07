@@ -1,7 +1,7 @@
 @php
     $user = auth()->user();
-    $isAdmin = $user?->isAdmin() ?? false;
-    $isStaff = $user?->canManageTickets() ?? false;
+    $can = fn (string $permission): bool => $user?->hasPermission($permission) ?? false;
+    $isStaff = $can('tickets.view-all') || $can('tickets.view-assigned');
 
     $workspace = [
         ['route' => 'dashboard', 'label' => __('Dashboard'), 'icon' => 'dashboard', 'active' => 'dashboard'],
@@ -16,19 +16,36 @@
 
     $sections = [__('Workspace') => $workspace];
 
-    if ($isAdmin) {
-        $sections[__('Administration')] = [
-            ['route' => 'users.index', 'label' => __('Users'), 'icon' => 'user', 'active' => 'users.index'],
-            ['route' => 'analytics.index', 'label' => __('Analytics'), 'icon' => 'chart', 'active' => 'analytics.*'],
-            ['route' => 'audit.index', 'label' => __('Audit log'), 'icon' => 'shield', 'active' => 'audit.*'],
-        ];
+    $administration = [];
 
-        $sections[__('Settings')] = [
-            ['route' => 'settings.priorities', 'label' => __('Priorities'), 'icon' => 'flag', 'active' => 'settings.priorities*'],
-            ['route' => 'settings.statuses', 'label' => __('Statuses'), 'icon' => 'sparkles', 'active' => 'settings.statuses*'],
-            ['route' => 'settings.sla', 'label' => __('SLA rules'), 'icon' => 'clock', 'active' => 'settings.sla*'],
-            ['route' => 'settings.tags', 'label' => __('Tags'), 'icon' => 'tag', 'active' => 'settings.tags*'],
-        ];
+    if ($can('users.manage')) {
+        $administration[] = ['route' => 'users.index', 'label' => __('Users'), 'icon' => 'user', 'active' => 'users.index'];
+    }
+
+    if ($can('reports.view')) {
+        $administration[] = ['route' => 'analytics.index', 'label' => __('Analytics'), 'icon' => 'chart', 'active' => 'analytics.*'];
+        $administration[] = ['route' => 'audit.index', 'label' => __('Audit log'), 'icon' => 'shield', 'active' => 'audit.*'];
+    }
+
+    if ($administration !== []) {
+        $sections[__('Administration')] = $administration;
+    }
+
+    $settings = [];
+
+    if ($can('settings.manage')) {
+        $settings[] = ['route' => 'settings.priorities', 'label' => __('Priorities'), 'icon' => 'flag', 'active' => 'settings.priorities*'];
+        $settings[] = ['route' => 'settings.statuses', 'label' => __('Statuses'), 'icon' => 'sparkles', 'active' => 'settings.statuses*'];
+        $settings[] = ['route' => 'settings.sla', 'label' => __('SLA rules'), 'icon' => 'clock', 'active' => 'settings.sla*'];
+        $settings[] = ['route' => 'settings.tags', 'label' => __('Tags'), 'icon' => 'tag', 'active' => 'settings.tags*'];
+    }
+
+    if ($can('roles.manage')) {
+        $settings[] = ['route' => 'settings.roles', 'label' => __('Roles & permissions'), 'icon' => 'shield', 'active' => 'settings.roles*'];
+    }
+
+    if ($settings !== []) {
+        $sections[__('Settings')] = $settings;
     }
 @endphp
 

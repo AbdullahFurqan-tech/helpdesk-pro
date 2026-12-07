@@ -13,7 +13,7 @@
         :description="$user->email"
         :eyebrow="$user->roleLabel()"
     >
-        @if (auth()->user()->isAdmin())
+        @if (auth()->user()->hasPermission('users.manage'))
             <a href="{{ route('users.edit', $user) }}" class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-500">
                 {{ __('Edit account') }}
             </a>

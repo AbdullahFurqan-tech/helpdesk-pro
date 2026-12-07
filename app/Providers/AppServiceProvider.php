@@ -2,9 +2,17 @@
 
 namespace App\Providers;
 
-use App\Enums\TicketStatus;
+use App\Enums\Permission;
+use App\Models\Category;
+use App\Models\Department;
+use App\Models\Role;
 use App\Models\Ticket;
-use Illuminate\Database\Eloquent\Builder;
+use App\Models\User;
+use App\Policies\CategoryPolicy;
+use App\Policies\DepartmentPolicy;
+use App\Policies\RolePolicy;
+use App\Policies\TicketPolicy;
+use App\Policies\UserPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -24,9 +32,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::define('admin', fn ($user) => $user->isAdmin());
-        Gate::define('manage-tickets', fn ($user) => $user->canManageTickets());
-        Gate::define('view-customer-history', fn ($user) => $user->canManageTickets());
+        $this->registerAuthorization();
 
         // Live counters for the shell, so the sidebar and bell never show stale zeros.
         View::composer('layouts.partials.sidebar', function ($view): void {
@@ -36,11 +42,9 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            $canManage = $user->isAdmin() || $user->isAgent();
-
             $view->with('openTickets', Ticket::query()
-                ->when(! $canManage, fn (Builder $query) => $query->where('user_id', $user->id))
-                ->whereIn('status', TicketStatus::activeValues())
+                ->visibleTo($user)
+                ->whereIn('status', \App\Enums\TicketStatus::activeValues())
                 ->count());
         });
 
@@ -56,5 +60,24 @@ class AppServiceProvider extends ServiceProvider
                 'unreadNotifications' => $user->unreadNotifications()->count(),
             ]);
         });
+    }
+
+    /**
+     * Permissions become gates, and model abilities go through policies.
+     */
+    private function registerAuthorization(): void
+    {
+        Gate::policy(Ticket::class, TicketPolicy::class);
+        Gate::policy(User::class, UserPolicy::class);
+        Gate::policy(Department::class, DepartmentPolicy::class);
+        Gate::policy(Category::class, CategoryPolicy::class);
+        Gate::policy(Role::class, RolePolicy::class);
+
+        foreach (Permission::cases() as $permission) {
+            Gate::define(
+                $permission->value,
+                fn (User $user): bool => $user->hasPermission($permission),
+            );
+        }
     }
 }

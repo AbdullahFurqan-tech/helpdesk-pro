@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\Permission as PermissionEnum;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -137,11 +138,67 @@ class User extends Authenticatable
     }
 
     /**
-     * Admins and agents work the queue; requesters only see their own tickets.
+     * Administrators are always allowed everything, whatever the role matrix
+     * says. Everyone else is limited to the permissions granted to their role.
+     */
+    public function hasPermission(PermissionEnum|string $permission): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return $this->role?->hasPermission($permission) ?? false;
+    }
+
+    /**
+     * @param  array<int, PermissionEnum|string>  $permissions
+     */
+    public function hasAnyPermission(array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if ($this->hasPermission($permission)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, PermissionEnum|string>  $permissions
+     */
+    public function hasAllPermissions(array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if (! $this->hasPermission($permission)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function permissionNames(): array
+    {
+        if ($this->isAdmin()) {
+            return PermissionEnum::values();
+        }
+
+        return $this->role?->permissionNames() ?? [];
+    }
+
+    /**
+     * Staff see the shared queue; requesters only see their own tickets.
      */
     public function canManageTickets(): bool
     {
-        return $this->isAdmin() || $this->isAgent();
+        return $this->hasAnyPermission([
+            PermissionEnum::ViewAllTickets,
+            PermissionEnum::ViewAssignedTickets,
+        ]);
     }
 
     public function roleLabel(): string
