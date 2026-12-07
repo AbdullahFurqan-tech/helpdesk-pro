@@ -15,12 +15,12 @@
     <form method="GET" action="{{ route('audit.index') }}" class="mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.03] dark:border-slate-800 dark:bg-slate-900">
         <label class="min-w-64 flex-1">
             <span class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">{{ __('Search') }}</span>
-            <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="{{ __('What happened…') }}" class="h-9 w-full rounded-lg border-slate-200 bg-slate-50/60 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+            <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="{{ __('What happened…') }}" class="h-9 w-full rounded-lg border-slate-200 bg-slate-50/60 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:bg-slate-800">
         </label>
 
         <label class="min-w-48">
             <span class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">{{ __('Event') }}</span>
-            <select name="event" class="h-9 w-full rounded-lg border-slate-200 bg-slate-50/60 text-sm text-slate-700 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+            <select name="event" class="h-9 w-full rounded-lg border-slate-200 bg-slate-50/60 text-sm text-slate-700 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:bg-slate-800">
                 <option value="">{{ __('Any event') }}</option>
                 @foreach ($events as $event)
                     <option value="{{ $event }}" @selected(($filters['event'] ?? '') === $event)>{{ $event }}</option>
