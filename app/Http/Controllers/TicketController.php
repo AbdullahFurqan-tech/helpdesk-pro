@@ -12,13 +12,12 @@ use App\Models\Ticket;
 use App\Models\TicketAttachment;
 use App\Models\User;
 use App\Support\AuditLogger;
+use App\Support\TicketAttachments;
 use App\Support\TicketMeta;
 use App\Support\TicketWorkflow;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -75,7 +74,6 @@ class TicketController extends Controller
 
         $canManage = $user->can('updateStatus', $ticket);
         $canAssign = $user->can('assign', $ticket);
-        $canInternal = $user->can('addInternalNote', $ticket);
         $canViewRequester = $ticket->requester !== null && $user->can('view', $ticket->requester);
 
         $ticket->load([
@@ -90,18 +88,12 @@ class TicketController extends Controller
             'assignments.assignedBy',
         ]);
 
-        $replies = $ticket->replies()
-            ->with(['author', 'attachments'])
-            ->when(! $canManage, fn (Builder $query) => $query->public())
-            ->oldest()
-            ->get();
-
+        // The conversation (replies, internal notes and attachments) is its own
+        // Livewire component, so the page only loads what the panels beside it need.
         return view('tickets.show', [
             'ticket' => $ticket,
-            'replies' => $replies,
             'canManage' => $canManage,
             'canAssign' => $canAssign,
-            'canInternal' => $canInternal,
             'canViewRequester' => $canViewRequester,
             'slaRule' => SlaRule::resolve($ticket->priority, $ticket->department_id),
             'requesterStats' => [
@@ -276,15 +268,13 @@ class TicketController extends Controller
 
     public function downloadAttachment(Request $request, Ticket $ticket, TicketAttachment $attachment): StreamedResponse
     {
-        abort_unless($attachment->ticket_id === $ticket->id, 404);
+        // The attachment must belong to the ticket in the URL, and the policy
+        // also hides files attached to internal notes from the requester.
+        abort_unless((int) $attachment->ticket_id === (int) $ticket->getKey(), 404);
 
-        $this->authorize('downloadAttachment', $ticket);
+        $this->authorize('viewAttachment', [$ticket, $attachment]);
 
-        $disk = Storage::disk('public');
-
-        abort_unless($disk->exists($attachment->file_path), 404);
-
-        return $disk->download($attachment->file_path, $attachment->file_name);
+        return TicketAttachments::download($attachment);
     }
 
     private function history(Ticket $ticket, ?TicketStatus $from, TicketStatus $to, User $user, ?string $note): void

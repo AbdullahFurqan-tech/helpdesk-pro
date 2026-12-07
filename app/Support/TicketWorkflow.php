@@ -7,7 +7,7 @@ use App\Enums\TicketStatus;
 use App\Models\Category;
 use App\Models\Ticket;
 use App\Models\TicketAssignment;
-use App\Models\TicketAttachment;
+use App\Models\TicketReply;
 use App\Models\TicketStatusHistory;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -53,7 +53,7 @@ final class TicketWorkflow
             ]);
 
             foreach ($files as $file) {
-                self::storeAttachment($ticket, $file, $user, null);
+                TicketAttachments::store($ticket, $file, $user);
             }
 
             return $ticket;
@@ -65,6 +65,75 @@ final class TicketWorkflow
         ]), ['priority' => $priority->value, 'department_id' => $departmentId]);
 
         return $ticket;
+    }
+
+    /**
+     * Add a public reply or an internal note to the conversation.
+     *
+     * A staff reply picks an open ticket up, a requester reply restarts a
+     * pending one, and only a public staff reply counts as the first response.
+     *
+     * @param  array<int, UploadedFile>  $files
+     */
+    public static function reply(
+        Ticket $ticket,
+        User $author,
+        string $body,
+        bool $internal = false,
+        array $files = [],
+    ): TicketReply {
+        $canManage = $author->canManageTickets();
+
+        // A requester can never mark their own message internal, whatever the
+        // request says: the flag is decided here, not by the caller's input.
+        $internal = $internal && $canManage;
+
+        $reply = DB::transaction(function () use ($ticket, $author, $body, $internal, $files, $canManage): TicketReply {
+            $reply = TicketReply::query()->create([
+                'ticket_id' => $ticket->id,
+                'user_id' => $author->id,
+                'body' => $body,
+                'is_internal' => $internal,
+            ]);
+
+            foreach ($files as $file) {
+                TicketAttachments::store($ticket, $file, $author, $reply->id);
+            }
+
+            $changes = ['last_reply_at' => now()];
+
+            if ($canManage && ! $internal && $ticket->first_response_at === null) {
+                $changes['first_response_at'] = now();
+            }
+
+            $previous = $ticket->status;
+
+            if (($canManage && $previous === TicketStatus::Open) || (! $canManage && $previous === TicketStatus::Pending)) {
+                $changes['status'] = TicketStatus::InProgress;
+
+                TicketStatusHistory::query()->create([
+                    'ticket_id' => $ticket->id,
+                    'changed_by' => $author->id,
+                    'from_status' => $previous,
+                    'to_status' => TicketStatus::InProgress,
+                    'note' => $canManage ? __('Reply from support.') : __('Requester replied.'),
+                ]);
+            }
+
+            $ticket->forceFill($changes)->save();
+
+            return $reply;
+        });
+
+        AuditLogger::record('ticket.replied', $ticket, $internal
+            ? __(':name added an internal note to :ref.', ['name' => $author->name, 'ref' => $ticket->reference])
+            : __(':name replied to :ref.', ['name' => $author->name, 'ref' => $ticket->reference]), [
+                'reply_id' => $reply->id,
+                'internal' => $internal,
+                'attachments' => count($files),
+            ]);
+
+        return $reply;
     }
 
     public static function changeStatus(Ticket $ticket, TicketStatus $next, ?string $note, User $user): string
@@ -168,19 +237,6 @@ final class TicketWorkflow
 
         return __('Ticket routed to :department.', [
             'department' => $ticket->department?->name ?? __('no department'),
-        ]);
-    }
-
-    private static function storeAttachment(Ticket $ticket, UploadedFile $file, User $user, ?int $replyId): void
-    {
-        TicketAttachment::query()->create([
-            'ticket_id' => $ticket->id,
-            'ticket_reply_id' => $replyId,
-            'uploaded_by' => $user->id,
-            'file_name' => $file->getClientOriginalName(),
-            'file_path' => $file->store('attachments/'.$ticket->id, 'public'),
-            'mime_type' => $file->getClientMimeType(),
-            'file_size' => $file->getSize(),
         ]);
     }
 }
