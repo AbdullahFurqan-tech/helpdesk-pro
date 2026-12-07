@@ -370,6 +370,30 @@
                         </form>
 
                         @if ($canAssign)
+                        <form method="POST" action="{{ route('tickets.department', $ticket) }}" class="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+                            @csrf
+                            @method('PATCH')
+
+                            <label for="department_id" class="block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                                {{ __('Department') }}
+                            </label>
+
+                            <select
+                                id="department_id"
+                                name="department_id"
+                                class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
+                            >
+                                <option value="">{{ __('No department') }}</option>
+                                @foreach ($departments as $department)
+                                    <option value="{{ $department->id }}" @selected($ticket->department_id === $department->id)>{{ $department->name }}</option>
+                                @endforeach
+                            </select>
+
+                            <button type="submit" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                                {{ __('Route ticket') }}
+                            </button>
+                        </form>
+
                         <form method="POST" action="{{ route('tickets.assign', $ticket) }}" class="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
                             @csrf
                             @method('PATCH')

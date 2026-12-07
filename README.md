@@ -57,10 +57,11 @@ Seeded demo accounts (all with password `password`):
 | Pages | Landing page, dashboard, ticket queue, ticket detail, new ticket, users, departments, categories, team, analytics, audit log, settings (priorities, statuses, SLA, tags), profile |
 | Dashboard | Live KPIs (open, in progress, resolved in the last 30 days, average first response), overdue and unassigned counters, status distribution, recent tickets and agent workload |
 | Ticket queue | Search across reference/subject/body, filters for status, priority, department and assignee, sorting, pagination, responsive table/card layouts |
-| Ticket detail | Original request, full conversation with internal notes flagged and hidden from requesters, attachment download, metadata, tags, requester/agent context and an activity timeline |
+| Ticket detail | Original request, full conversation with internal notes flagged and hidden from requesters, attachment download, metadata, tags, requester/agent context, department routing and an activity timeline |
 | Customer workflow | Open a ticket (category, priority, description, up to five attachments with a due date derived from the SLA), reply, close and reopen; only your own tickets are visible |
 | Agent workflow | Reply or add an internal note, change status and priority, assign/reassign with a routing note, add tags, read full customer history, filter the queue by "assigned to me" or "unassigned" |
 | Admin console | User management (create, edit, role, department, activate/deactivate), department and category CRUD, priority targets, status availability, SLA rules, tags |
+| Ticket routing | Assign or reassign a ticket to an agent, and move it between departments (the SLA due date is recalculated from the new department) |
 | Reporting | Analytics with 14-day created/resolved volume, response and resolution averages, SLA compliance, breakdowns by status/priority/department and agent workload; audit log of every tracked action |
 | Shell | Role-aware grouped sidebar with live open-ticket counter, global ticket search, notification bell with unread count and mark-all-read |
 
@@ -196,7 +197,8 @@ php artisan db:seed                 # reference data + demo data only
 - **Phase 2 UI — dashboard, ticket queue and detail, department/category/team directories** ✅
 - **Phase 3 — Ticket lifecycle** (create, attachments, replies, internal notes, close/reopen, status/priority/assignment, tags) ✅
 - **Phase 4 — Administration** (users, departments, categories, priorities, statuses, SLA rules, tags, analytics, audit log) ✅
-- **Phase 3 delivery — Roles & authorization** (permissions, gates, policies, middleware, role management, authorization tests) ✅ (current)
+- **Roles & authorization** (permissions, gates, policies, middleware, role management, authorization tests) ✅
+- **Phase 4 — Ticket management** (creation with attachments, listing and filters, detail, assignment, status and priority changes, category selection, department routing) ✅ (current)
 - Phase 5 onward: notifications on ticket activity, canned responses, email ingestion, knowledge base.
 
 ## License

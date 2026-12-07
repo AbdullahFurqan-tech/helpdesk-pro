@@ -201,6 +201,9 @@ class TicketController extends Controller
             'canViewRequester' => $canViewRequester,
             'statuses' => TicketMeta::transitions($ticket->status),
             'priorities' => TicketMeta::activePriorities(),
+            'departments' => $canAssign
+                ? Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
+                : collect(),
             'agents' => $canAssign
                 ? User::query()
                     ->where('is_active', true)
@@ -256,6 +259,42 @@ class TicketController extends Controller
         ]), ['from' => $previous->value, 'to' => $next->value]);
 
         return back()->with('success', __('Status updated to :status.', ['status' => $next->label()]));
+    }
+
+    public function updateDepartment(Request $request, Ticket $ticket): RedirectResponse
+    {
+        $this->authorize('updateDepartment', $ticket);
+
+        $validated = $request->validate([
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')],
+        ]);
+
+        $departmentId = $validated['department_id'] ?? null;
+
+        if ($ticket->department_id === $departmentId) {
+            return back()->with('success', __('Ticket is already routed to that department.'));
+        }
+
+        $previous = $ticket->department?->name;
+
+        $ticket->forceFill([
+            'department_id' => $departmentId,
+            'due_at' => $ticket->isFinal()
+                ? $ticket->due_at
+                : now()->addHours(TicketMeta::resolutionHours($ticket->priority, $departmentId)),
+        ])->save();
+
+        $ticket->load('department');
+
+        AuditLogger::record('ticket.department', $ticket, __(':name routed :ref to :department.', [
+            'name' => $request->user()->name,
+            'ref' => $ticket->reference,
+            'department' => $ticket->department?->name ?? __('no department'),
+        ]), ['from' => $previous, 'to' => $ticket->department?->name]);
+
+        return back()->with('success', __('Ticket routed to :department.', [
+            'department' => $ticket->department?->name ?? __('no department'),
+        ]));
     }
 
     public function updatePriority(Request $request, Ticket $ticket): RedirectResponse
