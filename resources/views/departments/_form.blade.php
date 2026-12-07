@@ -1,6 +1,6 @@
 @php
     $editing = $department->exists;
-    $inputClass = 'h-10 w-full rounded-lg border-slate-200 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200';
+    $inputClass = 'h-10 w-full rounded-lg border-slate-200 bg-white text-sm text-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200';
 @endphp
 
 <div class="grid gap-4 lg:grid-cols-3">
@@ -21,7 +21,7 @@
 
                 <div>
                     <label for="description" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ __('Description') }}</label>
-                    <textarea id="description" name="description" rows="4" maxlength="500" class="w-full rounded-lg border-slate-200 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">{{ old('description', $department->description) }}</textarea>
+                    <textarea id="description" name="description" rows="4" maxlength="500" class="w-full rounded-lg border-slate-200 bg-white text-sm text-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">{{ old('description', $department->description) }}</textarea>
                     @error('description')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                 </div>
             </div>

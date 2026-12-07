@@ -47,7 +47,7 @@
                     wire:model="note"
                     maxlength="255"
                     placeholder="{{ __('Optional routing note') }}"
-                    class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
+                    class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
                 >
                 @error('note')
                     <span class="mt-1 block text-[11px] text-rose-600 dark:text-rose-400">{{ $message }}</span>

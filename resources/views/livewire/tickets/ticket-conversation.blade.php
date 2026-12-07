@@ -152,7 +152,7 @@
                     rows="4"
                     maxlength="5000"
                     placeholder="{{ $canInternal ? __('Write a reply to the requester, or switch to an internal note.') : __('Add any detail that will help us solve this.') }}"
-                    class="w-full rounded-lg border-slate-200 bg-white text-sm leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    class="w-full rounded-lg border-slate-200 bg-white text-sm leading-relaxed text-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 ></textarea>
 
                 @error('body')

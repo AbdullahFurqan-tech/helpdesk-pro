@@ -36,7 +36,7 @@
                 name="q"
                 value="{{ request()->routeIs('tickets.index') ? request('q') : '' }}"
                 placeholder="{{ __('Search tickets…') }}"
-                class="h-9 w-56 rounded-lg border-slate-200 bg-slate-50/80 ps-9 pe-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 lg:w-64 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
+                class="h-9 w-56 rounded-lg border-slate-200 bg-slate-50/80 ps-9 pe-3 text-sm text-slate-700 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 lg:w-64 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
             >
         </label>
     </form>

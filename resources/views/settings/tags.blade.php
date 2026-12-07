@@ -46,7 +46,7 @@
 
                 <div>
                     <label for="tag-name" class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">{{ __('Name') }}</label>
-                    <input id="tag-name" type="text" name="name" required maxlength="40" value="{{ old('name') }}" placeholder="{{ __('escalation') }}" class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+                    <input id="tag-name" type="text" name="name" required maxlength="40" value="{{ old('name') }}" placeholder="{{ __('escalation') }}" class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
                     @error('name')<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                 </div>
 
