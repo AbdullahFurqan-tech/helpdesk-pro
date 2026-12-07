@@ -15,14 +15,8 @@
         <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
                 <span class="font-mono text-xs font-medium text-slate-400 dark:text-slate-500">{{ $ticket->reference }}</span>
-                <x-status-badge :status="$ticket->status" />
-                <x-priority-badge :priority="$ticket->priority" />
 
-                @if ($ticket->isOverdue())
-                    <span class="rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
-                        {{ __('Overdue') }}
-                    </span>
-                @endif
+                <livewire:tickets.ticket-details :ticket="$ticket" :can-view-requester="$canViewRequester" variant="header" />
             </div>
 
             <h1 class="mt-2 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
@@ -31,12 +25,7 @@
 
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {{ __('Opened :time by :name', ['time' => $ticket->created_at->diffForHumans(), 'name' => $ticket->requester?->name ?? __('a deleted user')]) }}
-                @if ($ticket->department)
-                    &middot; {{ $ticket->department->name }}
-                @endif
-                @if ($slaRule)
-                    &middot; {{ __('SLA: :name', ['name' => $slaRule->name]) }}
-                @endif
+
             </p>
         </div>
 
@@ -230,228 +219,40 @@
 
         {{-- Details --}}
         <div class="space-y-4">
-            <x-panel :title="__('Details')">
-                <dl class="space-y-3 text-xs">
-                    <div class="flex items-start justify-between gap-3">
-                        <dt class="text-slate-500 dark:text-slate-400">{{ __('Requester') }}</dt>
-                        <dd class="flex min-w-0 items-center gap-2 text-end">
-                            <x-avatar :user="$ticket->requester" size="xs" />
-
-                            @if ($canViewRequester)
-                                <a href="{{ route('users.show', $ticket->requester) }}" class="truncate font-medium text-indigo-600 hover:underline dark:text-indigo-300">
-                                    {{ $ticket->requester->name }}
-                                </a>
-                            @else
-                                <span class="truncate font-medium text-slate-800 dark:text-slate-200">{{ $ticket->requester?->name }}</span>
-                            @endif
-                        </dd>
-                    </div>
-
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-500 dark:text-slate-400">{{ __('Assignee') }}</dt>
-                        <dd class="flex items-center gap-2">
-                            @if ($ticket->agent)
-                                <x-avatar :user="$ticket->agent" size="xs" />
-                                <span class="font-medium text-slate-800 dark:text-slate-200">{{ $ticket->agent->name }}</span>
-                            @else
-                                <span class="text-slate-400 dark:text-slate-500">{{ __('Unassigned') }}</span>
-                            @endif
-                        </dd>
-                    </div>
-
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-500 dark:text-slate-400">{{ __('Department') }}</dt>
-                        <dd class="font-medium text-slate-800 dark:text-slate-200">{{ $ticket->department?->name ?? '—' }}</dd>
-                    </div>
-
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-500 dark:text-slate-400">{{ __('Category') }}</dt>
-                        <dd class="font-medium text-slate-800 dark:text-slate-200">{{ $ticket->category?->name ?? '—' }}</dd>
-                    </div>
-
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-500 dark:text-slate-400">{{ __('Priority') }}</dt>
-                        <dd><x-priority-badge :priority="$ticket->priority" /></dd>
-                    </div>
-
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-500 dark:text-slate-400">{{ __('Due') }}</dt>
-                        <dd class="font-medium {{ $ticket->isOverdue() ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200' }}">
-                            {{ $ticket->due_at?->format('M j, Y') ?? '—' }}
-                        </dd>
-                    </div>
-
-                    <div class="flex items-center justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                        <dt class="text-slate-500 dark:text-slate-400">{{ __('First response') }}</dt>
-                        <dd class="font-medium text-slate-800 dark:text-slate-200">
-                            {{ $ticket->first_response_at?->diffForHumans() ?? __('Awaiting reply') }}
-                        </dd>
-                    </div>
-
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-500 dark:text-slate-400">{{ __('Last activity') }}</dt>
-                        <dd class="font-medium text-slate-800 dark:text-slate-200">{{ $ticket->updated_at->diffForHumans() }}</dd>
-                    </div>
-
-                    @if ($ticket->resolved_at)
-                        <div class="flex items-center justify-between gap-3">
-                            <dt class="text-slate-500 dark:text-slate-400">{{ __('Resolved') }}</dt>
-                            <dd class="font-medium text-emerald-600 dark:text-emerald-400">{{ $ticket->resolved_at->format('M j, Y') }}</dd>
-                        </div>
-                    @endif
-                </dl>
-
-                @if ($ticket->tags->isNotEmpty())
-                    <div class="mt-4 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
-                        @foreach ($ticket->tags as $tag)
-                            <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                #{{ $tag->name }}
-                            </span>
-                        @endforeach
-                    </div>
-                @endif
-            </x-panel>
+            <livewire:tickets.ticket-details :ticket="$ticket" :can-view-requester="$canViewRequester" variant="card" />
 
             @if ($canManage)
-                <x-panel :title="__('Agent actions')" :description="__('Triage, route and label the ticket.')">
-                    <div class="space-y-4">
-                        <form method="POST" action="{{ route('tickets.status', $ticket) }}" class="space-y-2">
-                            @csrf
-                            @method('PATCH')
+                <livewire:tickets.ticket-status :ticket="$ticket" />
 
-                            <label for="status" class="block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                                {{ __('Status') }}
-                            </label>
+                @if ($canAssign)
+                    <livewire:tickets.ticket-assignment :ticket="$ticket" />
+                @endif
 
-                            <select
-                                id="status"
-                                name="status"
-                                class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
-                            >
-                                @foreach ($statuses as $status)
-                                    <option value="{{ $status->value }}" @selected($ticket->status === $status)>{{ $status->label() }}</option>
-                                @endforeach
-                            </select>
+                <x-panel :title="__('Tags')" :description="__('Label the ticket for reporting and filtering.')">
+                    <form method="POST" action="{{ route('tickets.tags', $ticket) }}" class="space-y-2">
+                        @csrf
+                        @method('PATCH')
 
-                            <input
-                                type="text"
-                                name="note"
-                                maxlength="500"
-                                placeholder="{{ __('Optional note for the timeline') }}"
-                                class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
-                            >
+                        <label for="tags" class="block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                            {{ __('Tags') }}
+                        </label>
 
-                            <button type="submit" class="w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
-                                {{ __('Update status') }}
-                            </button>
-                        </form>
+                        <input
+                            id="tags"
+                            type="text"
+                            name="tags"
+                            maxlength="255"
+                            value="{{ $ticket->tags->pluck('name')->implode(', ') }}"
+                            placeholder="{{ __('billing, escalation') }}"
+                            class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
+                        >
 
-                        <form method="POST" action="{{ route('tickets.priority', $ticket) }}" class="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-                            @csrf
-                            @method('PATCH')
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ __('Comma separated. New tags are created automatically.') }}</p>
 
-                            <label for="priority" class="block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                                {{ __('Priority') }}
-                            </label>
-
-                            <select
-                                id="priority"
-                                name="priority"
-                                class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
-                            >
-                                @foreach ($priorities as $priority)
-                                    <option value="{{ $priority->value }}" @selected($ticket->priority === $priority)>{{ $priority->label() }}</option>
-                                @endforeach
-                            </select>
-
-                            <button type="submit" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-                                {{ __('Update priority') }}
-                            </button>
-                        </form>
-
-                        @if ($canAssign)
-                        <form method="POST" action="{{ route('tickets.department', $ticket) }}" class="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-                            @csrf
-                            @method('PATCH')
-
-                            <label for="department_id" class="block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                                {{ __('Department') }}
-                            </label>
-
-                            <select
-                                id="department_id"
-                                name="department_id"
-                                class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
-                            >
-                                <option value="">{{ __('No department') }}</option>
-                                @foreach ($departments as $department)
-                                    <option value="{{ $department->id }}" @selected($ticket->department_id === $department->id)>{{ $department->name }}</option>
-                                @endforeach
-                            </select>
-
-                            <button type="submit" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-                                {{ __('Route ticket') }}
-                            </button>
-                        </form>
-
-                        <form method="POST" action="{{ route('tickets.assign', $ticket) }}" class="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-                            @csrf
-                            @method('PATCH')
-
-                            <label for="assigned_to" class="block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                                {{ $ticket->agent ? __('Reassign to') : __('Assign to') }}
-                            </label>
-
-                            <select
-                                id="assigned_to"
-                                name="assigned_to"
-                                class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
-                            >
-                                <option value="">{{ __('Unassigned') }}</option>
-                                @foreach ($agents as $agent)
-                                    <option value="{{ $agent->id }}" @selected($ticket->assigned_to === $agent->id)>{{ $agent->name }}</option>
-                                @endforeach
-                            </select>
-
-                            <input
-                                type="text"
-                                name="note"
-                                maxlength="255"
-                                placeholder="{{ __('Optional routing note') }}"
-                                class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
-                            >
-
-                            <button type="submit" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-                                {{ __('Save assignment') }}
-                            </button>
-                        </form>
-                        @endif
-
-                        <form method="POST" action="{{ route('tickets.tags', $ticket) }}" class="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-                            @csrf
-                            @method('PATCH')
-
-                            <label for="tags" class="block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                                {{ __('Tags') }}
-                            </label>
-
-                            <input
-                                id="tags"
-                                type="text"
-                                name="tags"
-                                maxlength="255"
-                                value="{{ $ticket->tags->pluck('name')->implode(', ') }}"
-                                placeholder="{{ __('billing, escalation') }}"
-                                class="h-9 w-full rounded-lg border-slate-200 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
-                            >
-
-                            <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ __('Comma separated. New tags are created automatically.') }}</p>
-
-                            <button type="submit" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-                                {{ __('Save tags') }}
-                            </button>
-                        </form>
-                    </div>
+                        <button type="submit" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                            {{ __('Save tags') }}
+                        </button>
+                    </form>
                 </x-panel>
             @endif
 
