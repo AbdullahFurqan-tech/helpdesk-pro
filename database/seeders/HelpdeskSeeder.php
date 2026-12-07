@@ -14,6 +14,8 @@ use App\Models\TicketAttachment;
 use App\Models\TicketReply;
 use App\Models\TicketStatusHistory;
 use App\Models\User;
+use App\Support\SlaTracker;
+use App\Support\TicketMeta;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -278,6 +280,19 @@ class HelpdeskSeeder extends Seeder
         DB::table('tickets')->where('id', $ticket->id)->update([
             'updated_at' => $lastReply ?? $cursor,
         ]);
+
+        // Give the demo data both SLA clocks and a state that matches them.
+        $fresh = $ticket->fresh();
+
+        if ($fresh !== null && $fresh->response_due_at === null) {
+            $fresh->forceFill([
+                'response_due_at' => $fresh->created_at->copy()->addHours(
+                    TicketMeta::firstResponseHours($priority, $department->id)
+                ),
+            ])->saveQuietly();
+
+            $fresh->forceFill(['sla_status' => SlaTracker::ticketState($fresh)])->saveQuietly();
+        }
 
         if ($status->isFinal()) {
             $this->notify($requester, $ticket, 'TicketResolved', $resolvedAt ?? $cursor);

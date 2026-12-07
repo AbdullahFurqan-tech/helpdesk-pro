@@ -106,6 +106,17 @@
                     <dt class="text-slate-500 dark:text-slate-400">{{ __('Resolved') }}</dt>
                     <dd class="font-semibold tabular-nums text-slate-800 dark:text-slate-200">{{ $totals['resolved'] }}</dd>
                 </div>
+
+                <p class="pt-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400 dark:text-slate-500">
+                    {{ __('Active tickets by SLA state') }}
+                </p>
+
+                @foreach ($slaStates as $state)
+                    <div class="flex items-center justify-between gap-3">
+                        <dt><x-sla-badge :state="$state" /></dt>
+                        <dd class="font-semibold tabular-nums text-slate-800 dark:text-slate-200">{{ $slaCounts[$state->value] ?? 0 }}</dd>
+                    </div>
+                @endforeach
             </dl>
         </x-panel>
     </div>

@@ -27,7 +27,7 @@
         <livewire:tickets.ticket-filters />
     </div>
 
-    <div wire:loading.class="opacity-60" wire:target="search,status,priority,department,assignee,sort,gotoPage,previousPage,nextPage" class="transition-opacity">
+    <div wire:loading.class="opacity-60" wire:target="search,status,priority,department,assignee,sla,sort,gotoPage,previousPage,nextPage" class="transition-opacity">
         <x-panel :padded="false">
             @if ($tickets->isEmpty())
                 <div class="p-5">
@@ -48,6 +48,7 @@
                                 <th class="px-5 py-2.5">{{ __('Requester') }}</th>
                                 <th class="px-5 py-2.5">{{ __('Status') }}</th>
                                 <th class="px-5 py-2.5">{{ __('Priority') }}</th>
+                                <th class="px-5 py-2.5">{{ __('SLA') }}</th>
                                 <th class="px-5 py-2.5">{{ __('Assignee') }}</th>
                                 <th class="px-5 py-2.5 text-end">{{ __('Updated') }}</th>
                             </tr>
@@ -100,6 +101,10 @@
                                     </td>
 
                                     <td class="px-5 py-3">
+                                        <x-sla-badge :state="$ticket->sla_status" />
+                                    </td>
+
+                                    <td class="px-5 py-3">
                                         @if ($ticket->agent)
                                             <span class="flex items-center gap-2">
                                                 <x-avatar :user="$ticket->agent" size="xs" />
@@ -134,6 +139,7 @@
                                 <div class="mt-2 flex flex-wrap items-center gap-2">
                                     <x-status-badge :status="$ticket->status" />
                                     <x-priority-badge :priority="$ticket->priority" />
+                                    <x-sla-badge :state="$ticket->sla_status" />
 
                                     @if ($ticket->agent)
                                         <span class="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">

@@ -1,4 +1,4 @@
-<div class="mt-3 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-6 dark:border-slate-800">
+<div class="mt-3 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-7 dark:border-slate-800">
     <label>
         <span class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
             {{ __('Status') }}
@@ -55,6 +55,21 @@
             <option value="">{{ __('Anyone') }}</option>
             <option value="me">{{ __('Assigned to me') }}</option>
             <option value="unassigned">{{ __('Unassigned') }}</option>
+        </select>
+    </label>
+
+    <label>
+        <span class="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+            {{ __('SLA') }}
+        </span>
+        <select
+            wire:model.live="sla"
+            class="h-9 w-full rounded-lg border-slate-200 bg-slate-50/60 text-sm text-slate-700 focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
+        >
+            <option value="">{{ __('Any SLA state') }}</option>
+            @foreach ($slaStates as $option)
+                <option value="{{ $option->value }}">{{ $option->label() }}</option>
+            @endforeach
         </select>
     </label>
 

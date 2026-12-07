@@ -69,6 +69,48 @@
         <div class="space-y-4">
             <livewire:tickets.ticket-details :ticket="$ticket" :can-view-requester="$canViewRequester" variant="card" />
 
+            {{-- Both SLA clocks, the state they add up to and any escalation --}}
+            <x-panel :title="__('SLA clocks')" :description="$slaRule?->name ?? __('Priority targets')">
+                <div class="space-y-3 text-xs">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-slate-500 dark:text-slate-400">{{ __('Overall') }}</span>
+                        <x-sla-badge :state="$ticket->slaState()" />
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                        <div>
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">{{ __('Response') }}</p>
+                            <p class="mt-1 font-medium text-slate-800 dark:text-slate-200">
+                                {{ $ticket->response_due_at?->format('M j, H:i') ?? '—' }}
+                            </p>
+                            <p class="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                                {{ $ticket->first_response_at
+                                    ? __('Answered :time', ['time' => $ticket->first_response_at->diffForHumans()])
+                                    : ($ticket->response_due_at?->diffForHumans() ?? __('No deadline')) }}
+                            </p>
+                        </div>
+
+                        <div>
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">{{ __('Resolution') }}</p>
+                            <p class="mt-1 font-medium text-slate-800 dark:text-slate-200">
+                                {{ $ticket->due_at?->format('M j, H:i') ?? '—' }}
+                            </p>
+                            <p class="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                                {{ $ticket->resolved_at
+                                    ? __('Resolved :time', ['time' => $ticket->resolved_at->diffForHumans()])
+                                    : ($ticket->due_at?->diffForHumans() ?? __('No deadline')) }}
+                            </p>
+                        </div>
+                    </div>
+
+                    @if ($ticket->escalated_at)
+                        <p class="border-t border-slate-100 pt-3 text-[11px] text-rose-600 dark:border-slate-800 dark:text-rose-400">
+                            {{ __('Escalated automatically :time because a deadline was missed.', ['time' => $ticket->escalated_at->diffForHumans()]) }}
+                        </p>
+                    @endif
+                </div>
+            </x-panel>
+
             @if ($canManage)
                 <livewire:tickets.ticket-status :ticket="$ticket" />
 

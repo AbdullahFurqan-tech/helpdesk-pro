@@ -30,6 +30,19 @@ enum TicketPriority: string
     }
 
     /**
+     * The next priority up, used when an SLA breach is escalated.
+     * The most urgent priority stays where it is.
+     */
+    public function escalate(): self
+    {
+        return match ($this) {
+            self::Low => self::Medium,
+            self::Medium => self::High,
+            self::High, self::Urgent => self::Urgent,
+        };
+    }
+
+    /**
      * Higher number = more urgent, handy for sorting.
      */
     public function weight(): int

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Tickets;
 
+use App\Enums\SlaStatus;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Models\Ticket;
@@ -31,6 +32,8 @@ class TicketList extends Component
 
     public string $assignee = '';
 
+    public string $sla = '';
+
     public string $sort = 'newest';
 
     #[On('ticket-search-updated')]
@@ -46,12 +49,14 @@ class TicketList extends Component
         string $priority = '',
         string $department = '',
         string $assignee = '',
+        string $sla = '',
         string $sort = 'newest',
     ): void {
         $this->status = TicketStatus::tryFrom($status) === null ? '' : $status;
         $this->priority = TicketPriority::tryFrom($priority) === null ? '' : $priority;
         $this->department = ctype_digit($department) ? $department : '';
         $this->assignee = in_array($assignee, ['me', 'unassigned'], true) ? $assignee : '';
+        $this->sla = SlaStatus::tryFrom($sla) === null ? '' : $sla;
         $this->sort = in_array($sort, ['newest', 'updated', 'oldest', 'priority'], true) ? $sort : 'newest';
 
         $this->resetPage();
@@ -65,6 +70,7 @@ class TicketList extends Component
         $this->priority = '';
         $this->department = '';
         $this->assignee = '';
+        $this->sla = '';
         $this->sort = 'newest';
 
         $this->resetPage();
@@ -76,7 +82,8 @@ class TicketList extends Component
             || $this->status !== ''
             || $this->priority !== ''
             || $this->department !== ''
-            || $this->assignee !== '';
+            || $this->assignee !== ''
+            || $this->sla !== '';
     }
 
     public function render(): View
@@ -100,6 +107,7 @@ class TicketList extends Component
             ->when($this->department !== '', fn (Builder $query) => $query->where('department_id', (int) $this->department))
             ->when($this->assignee === 'me', fn (Builder $query) => $query->where('assigned_to', $user->id))
             ->when($this->assignee === 'unassigned', fn (Builder $query) => $query->whereNull('assigned_to'))
+            ->when($this->sla !== '', fn (Builder $query) => $query->where('sla_status', $this->sla))
             ->when(
                 $this->sort === 'oldest',
                 fn (Builder $query) => $query->orderBy('created_at'),
