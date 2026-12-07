@@ -10,6 +10,8 @@ This repository contains **Phase 1 — Project Foundation & UI** (application sk
 
 **Phase 8 — SLA management and the scheduler** puts every ticket on two clocks: a response deadline and a resolution deadline derived from the winning SLA rule. A five-minute scheduled check marks tickets normal, at risk or breached, and escalates the first breach automatically.
 
+**Phase 9 — Admin dashboard and reports** replaces the placeholder cards with live database statistics: total, open, pending and resolved tickets, a fourteen-day intake chart and breakdowns by status, priority, department, agent and SLA state. Six date-ranged reports cover ticket volume, resolution time, agent performance, department performance, SLA compliance and customer activity.
+
 ## Requirements
 
 - PHP 8.2+
@@ -61,7 +63,7 @@ Seeded demo accounts (all with password `password`):
 | Layout | Responsive collapsible sidebar, sticky topbar, user dropdown |
 | Theming | Light / dark mode with a toggle, persisted in `localStorage` and defaulting to the OS preference |
 | Pages | Landing page, dashboard, ticket queue, ticket detail, new ticket, users, departments, categories, team, analytics, audit log, settings (priorities, statuses, SLA, tags), profile |
-| Dashboard | Live KPIs (open, in progress, resolved in the last 30 days, average first response), overdue and unassigned counters, status distribution, recent tickets and agent workload |
+| Dashboard | Live totals (total, open, pending, resolved), in-progress, unassigned and overdue counters, average first response, 14-day created/resolved chart, breakdowns by status, priority, department and SLA state, agent performance and recent tickets |
 | Ticket queue | Live search across reference/subject/body, filters for status, priority, department and assignee, sorting and pagination — all without a page reload — plus responsive table/card layouts |
 | Ticket detail | Original request, full conversation with internal notes flagged and hidden from requesters, attachment download, metadata, tags, requester/agent context, department routing and an activity timeline |
 | Conversation | `TicketConversation` renders the original request, the public replies and the agent-only notes as one thread, and posts new messages in place: a staff reply claims an open ticket, a requester reply restarts a pending one, and only a public staff reply counts as the first response |
@@ -71,7 +73,7 @@ Seeded demo accounts (all with password `password`):
 | Admin console | User management (create, edit, role, department, activate/deactivate), department and category CRUD, priority targets, status availability, SLA rules, tags |
 | Ticket routing | Assign or reassign a ticket to an agent, and move it between departments (the SLA due date is recalculated from the new department) |
 | Livewire interface | `TicketList`, `TicketSearch`, `TicketFilters`, `TicketCreate`, `TicketDetails`, `TicketStatus` and `TicketAssignment` components drive the queue, the create form and the detail screen; badge, details and triage panels refresh in place after every change |
-| Reporting | Analytics with 14-day created/resolved volume, response and resolution averages, SLA compliance, breakdowns by status/priority/department and agent workload; audit log of every tracked action |
+| Reporting | Six date-ranged reports — ticket volume, resolution time, agent performance, department performance, SLA compliance and customer activity — plus the 14-day analytics screen and the audit log of every tracked action |
 | Shell | Role-aware grouped sidebar with live open-ticket counter, global ticket search, notification bell with unread count and mark-all-read |
 | Notifications | Ticket events fan out to database and email notifications, delivered by queued jobs with retries and backoff on their own `notifications` queue |
 | Failed jobs | A delivery that exhausts its retries is kept in `failed_jobs` with the exception and its ticket context, ready to inspect and replay |
@@ -93,7 +95,8 @@ app/
   Console/Commands/          # helpdesk:check-sla — the scheduled SLA sweep and escalation
   Support/                   # AuditLogger, TicketMeta (lookups), TicketWorkflow (ticket writes),
                              # TicketAttachments (validation, private storage, safe names, deletion),
-                             # SlaTracker (deadlines, states, sweep, escalation trigger)
+                             # SlaTracker (deadlines, states, sweep, escalation trigger),
+                             # ReportMetrics (every dashboard and report figure), ReportRange (periods)
   Events/                    # TicketCreated, TicketAssigned, TicketReplied, TicketStatusChanged
   Listeners/                 # SendTicketCreatedNotification, NotifyAssignedAgent,
                              # NotifyCustomerOfReply, NotifyCustomerOfStatusChange
@@ -117,6 +120,7 @@ resources/
     departments/             # Directory plus create/edit forms
     categories/              # Directory plus create/edit forms
     analytics/               # Reporting dashboard
+    reports/                 # Six date-ranged reports plus the report index
     audit/                   # Audit log
     settings/                # Priorities, statuses, SLA rules, tags and the role matrix
     team/                    # Team directory
@@ -253,6 +257,36 @@ php artisan helpdesk:check-sla     # or run one sweep by hand
 
 An example: an urgent ticket opened at 10:00 under a 1-hour response / 4-hour resolution rule is due for an answer at 11:00 and for resolution at 14:00; it turns at risk inside the warning window and breaches at 14:00 if it is still unresolved.
 
+## Admin dashboard and reports
+
+The dashboard is the same screen for every role but reads only the tickets that role may see. It shows four headline cards (total, open, pending, resolved), the live counters for in-progress, unassigned, overdue and average first response, and six charts:
+
+| Chart | What it reads |
+| --- | --- |
+| Tickets created over time | Created versus resolved per day for the last 14 days |
+| Tickets by status | Every ticket on the desk, by status |
+| Tickets by priority | The same set, by priority |
+| Tickets by department | The same set, routed to each team |
+| Agent performance | Open load, resolved volume and average resolution per agent |
+| SLA breaches | Active tickets by SLA state, plus escalations in the period |
+
+Every figure comes from `App\Support\ReportMetrics`, so the dashboard and the reports cannot disagree.
+
+The **reports** (`/reports`, permission `reports.view`) are an administration screen with a shared period picker: the last 7, 30 or 90 days, or an explicit `from` / `to` range capped at a year.
+
+| Report | Answers |
+| --- | --- |
+| Ticket volume | How many tickets arrived, how many were resolved, the net change and the daily average, with the created-versus-resolved chart and breakdowns by status, priority and department |
+| Resolution time | Average and median time from opening to resolution, overall and per priority and department, with the share resolved inside their deadline |
+| Agent performance | Assigned, open, resolved, average and median resolution, and SLA punctuality per agent |
+| Department performance | Intake, live backlog and closure per department, with the same speed and punctuality figures |
+| SLA compliance | Compliance and on-time counts for the period, tickets closed after their deadline, automatic escalations, the live state of the active queue, and compliance by priority and department |
+| Customer activity | Tickets opened, still open and resolved per customer, the replies they sent and their last ticket |
+
+Definitions are deliberate: **created** counts tickets opened inside the period; **resolved** counts tickets whose `resolved_at` falls inside it, whichever period they were opened in; **open now** is the live queue regardless of period; and **SLA compliance** compares each resolution to the `due_at` stored on the ticket at the time it was resolved. Tickets without a due date are left out of the percentage so they cannot flatter it.
+
+The period defaults to the last 30 days and is carried across the report tabs, so moving from volume to compliance keeps the dates you chose.
+
 ## Theming notes
 
 Dark mode uses a `.dark` class on `<html>` (see the `@custom-variant dark` rule in `resources/css/app.css`). The class is applied by an inline script in the layouts before first paint for both the application and guest shells, so there is no flash of the wrong theme on load.
@@ -274,6 +308,8 @@ The Livewire suite (`tests/Feature/LivewireTicketsTest.php`) covers the interact
 The notification suite (`tests/Feature/TicketNotificationTest.php`) covers the event → listener → job chain for all four events: which accounts are queued a notification, that internal notes never reach the customer, the unassigned-reply fallback, the receipt email, the database payload, deactivated accounts being skipped, and the failure logging behind `failed_jobs`.
 
 The SLA suite (`tests/Feature/SlaTest.php`) covers deadline resolution from a rule, the normal → at risk → breached progression, the response clock stopping after the first reply, the scheduled sweep escalating exactly once, settled tickets never being escalated, priority changes restarting both clocks, the queue filter and the scheduler registration.
+
+The reporting suite (`tests/Feature/ReportsTest.php`) covers the dashboard totals and their per-role visibility, access to the reports, the period filter, the resolution average/median and compliance maths, and the agent, department, SLA and customer reports.
 
 The conversation suite (`tests/Feature/TicketConversationTest.php`) covers public replies and internal notes, the status and first-response rules, private attachment storage, sanitised file names, rejection of disallowed/oversized/excessive uploads, download authorization (including files on internal notes), attachment deletion by the uploader and by staff, and the settled-ticket guard.
 
@@ -298,8 +334,9 @@ php artisan db:seed                 # reference data + demo data only
 - **Phase 5 — Livewire ticket interface** (interactive list, search, filters, sorting, pagination, in-place status/priority/assignment updates and create form) ✅
 - **Phase 6 — Replies, internal notes and attachments** (Livewire conversation, public replies, agent-only notes, validated private uploads, authorised downloads and deletion) ✅
 - **Phase 7 — Notifications, events and queues** (domain events, listeners, database + email notifications, queued jobs, retries and failed jobs) ✅
-- **Phase 8 — SLA management and scheduler** (response and resolution deadlines, normal/at risk/breached states, scheduled sweep, automatic escalation with notification) ✅ (current)
-- Phase 9 onward: canned responses, email ingestion, knowledge base, reporting exports.
+- **Phase 8 — SLA management and scheduler** (response and resolution deadlines, normal/at risk/breached states, scheduled sweep, automatic escalation with notification) ✅
+- **Phase 9 — Admin dashboard and reports** (live dashboard totals and charts, six date-ranged reports, shared metrics layer) ✅ (current)
+- Phase 10 onward: canned responses, email ingestion, knowledge base, reporting exports.
 
 ## License
 
