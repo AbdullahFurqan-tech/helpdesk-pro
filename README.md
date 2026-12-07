@@ -291,6 +291,8 @@ The period defaults to the last 30 days and is carried across the report tabs, s
 
 Dark mode uses a `.dark` class on `<html>` (see the `@custom-variant dark` rule in `resources/css/app.css`). The class is applied by an inline script in the layouts before first paint for both the application and guest shells, so there is no flash of the wrong theme on load.
 
+Native controls follow the theme as well: `resources/css/app.css` sets `color-scheme: dark` on `.dark` and colours `select` options for the dark palette, so an opened dropdown stays dark with readable labels instead of rendering a white popup with pale text. Filter fields also keep their dark background while focused.
+
 The sidebar collapse state and theme choice are stored in `localStorage` under `sidebar-collapsed` and `theme`.
 
 ## Testing
