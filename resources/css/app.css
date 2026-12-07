@@ -15,6 +15,17 @@
 }
 
 @layer base {
+    /* Native form controls (select popups, search fields) follow the dark theme
+       instead of falling back to a white popup with light text. */
+    .dark {
+        color-scheme: dark;
+    }
+
+    .dark select option {
+        background-color: var(--color-slate-800);
+        color: var(--color-slate-100);
+    }
+
     /* Numeric columns line up when the font has tabular figures. */
     .tabular-nums {
         font-variant-numeric: tabular-nums;
@@ -22,6 +33,11 @@
 
     ::selection {
         background-color: rgb(99 102 241 / 0.2);
+    }
+
+    /* The search input's clear button is dark by default and vanishes. */
+    .dark input[type='search']::-webkit-search-cancel-button {
+        filter: invert(1) brightness(1.6);
     }
 }
 
