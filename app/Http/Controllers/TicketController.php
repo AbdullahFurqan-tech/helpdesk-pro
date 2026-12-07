@@ -9,18 +9,15 @@ use App\Models\Department;
 use App\Models\SlaRule;
 use App\Models\Tag;
 use App\Models\Ticket;
-use App\Models\TicketAssignment;
 use App\Models\TicketAttachment;
-use App\Models\TicketStatusHistory;
 use App\Models\User;
 use App\Support\AuditLogger;
 use App\Support\TicketMeta;
+use App\Support\TicketWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -28,80 +25,19 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TicketController extends Controller
 {
-    public function index(Request $request): View
+    public function index(): View
     {
         $this->authorize('viewAny', Ticket::class);
 
-        $user = $request->user();
-        $canManage = $user->canManageTickets();
-
-        $filters = $request->validate([
-            'q' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::enum(TicketStatus::class)],
-            'priority' => ['nullable', Rule::enum(TicketPriority::class)],
-            'department' => ['nullable', 'integer'],
-            'assignee' => ['nullable', 'string', 'max:20'],
-            'sort' => ['nullable', Rule::in(['newest', 'oldest', 'priority', 'updated'])],
-        ]);
-
-        $filters = array_filter($filters, fn ($value) => $value !== null && $value !== '');
-
-        $tickets = Ticket::query()
-            ->with(['requester', 'agent', 'department', 'category', 'tags'])
-            ->visibleTo($user)
-            ->when($filters['q'] ?? null, function (Builder $query, string $term): void {
-                $query->where(function (Builder $query) use ($term): void {
-                    $query->where('reference', 'like', "%{$term}%")
-                        ->orWhere('subject', 'like', "%{$term}%")
-                        ->orWhere('description', 'like', "%{$term}%");
-                });
-            })
-            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
-            ->when($filters['priority'] ?? null, fn (Builder $query, string $priority) => $query->where('priority', $priority))
-            ->when($filters['department'] ?? null, fn (Builder $query, int $id) => $query->where('department_id', $id))
-            ->when($filters['assignee'] ?? null, function (Builder $query, string $assignee) use ($user): void {
-                match ($assignee) {
-                    'me' => $query->where('assigned_to', $user->id),
-                    'unassigned' => $query->whereNull('assigned_to'),
-                    default => null,
-                };
-            })
-            ->when(
-                ($filters['sort'] ?? 'newest') === 'oldest',
-                fn (Builder $query) => $query->orderBy('created_at'),
-                fn (Builder $query) => $query->when(
-                    ($filters['sort'] ?? 'newest') === 'priority',
-                    fn (Builder $query) => $query->orderByRaw(
-                        "case priority when 'urgent' then 4 when 'high' then 3 when 'medium' then 2 else 1 end desc"
-                    )->latest(),
-                    fn (Builder $query) => $query->latest('updated_at'),
-                ),
-            )
-            ->paginate(12)
-            ->withQueryString();
-
-        return view('tickets.index', [
-            'tickets' => $tickets,
-            'filters' => $filters,
-            'canManage' => $canManage,
-            'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
-            'statuses' => TicketStatus::cases(),
-            'priorities' => TicketPriority::cases(),
-        ]);
+        // The listing itself is a Livewire component; the page is only a shell.
+        return view('tickets.index');
     }
 
-    public function create(Request $request): View
+    public function create(): View
     {
         $this->authorize('create', Ticket::class);
 
-        return view('tickets.create', [
-            'categories' => Category::query()
-                ->where('is_active', true)
-                ->with('department:id,name')
-                ->orderBy('name')
-                ->get(),
-            'priorities' => TicketMeta::activePriorities(),
-        ]);
+        return view('tickets.create');
     }
 
     public function store(Request $request): RedirectResponse
@@ -124,39 +60,7 @@ class TicketController extends Controller
             ],
         ]);
 
-        $category = Category::query()->findOrFail($validated['category_id']);
-        $priority = TicketPriority::from($validated['priority']);
-        $departmentId = $category->department_id ?? $user->department_id;
-
-        $ticket = DB::transaction(function () use ($validated, $priority, $category, $departmentId, $user, $request): Ticket {
-            $ticket = Ticket::query()->create([
-                'subject' => $validated['subject'],
-                'description' => $validated['description'],
-                'user_id' => $user->id,
-                'department_id' => $departmentId,
-                'category_id' => $category->id,
-                'status' => TicketStatus::Open,
-                'priority' => $priority,
-                'due_at' => now()->addHours(TicketMeta::resolutionHours($priority, $departmentId)),
-            ]);
-
-            TicketStatusHistory::query()->create([
-                'ticket_id' => $ticket->id,
-                'changed_by' => $user->id,
-                'from_status' => null,
-                'to_status' => TicketStatus::Open,
-                'note' => __('Ticket submitted.'),
-            ]);
-
-            $this->storeAttachments($ticket, $request->file('attachments') ?? [], $user, null);
-
-            return $ticket;
-        });
-
-        AuditLogger::record('ticket.created', $ticket, __(':name opened ticket :ref.', [
-            'name' => $user->name,
-            'ref' => $ticket->reference,
-        ]), ['priority' => $priority->value, 'department_id' => $departmentId]);
+        $ticket = TicketWorkflow::create($user, $validated, $request->file('attachments') ?? []);
 
         return redirect()
             ->route('tickets.show', $ticket)
@@ -199,18 +103,6 @@ class TicketController extends Controller
             'canAssign' => $canAssign,
             'canInternal' => $canInternal,
             'canViewRequester' => $canViewRequester,
-            'statuses' => TicketMeta::transitions($ticket->status),
-            'priorities' => TicketMeta::activePriorities(),
-            'departments' => $canAssign
-                ? Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
-                : collect(),
-            'agents' => $canAssign
-                ? User::query()
-                    ->where('is_active', true)
-                    ->whereHas('role', fn (Builder $query) => $query->whereIn('name', ['agent', 'admin']))
-                    ->orderBy('name')
-                    ->get(['id', 'name', 'role_id'])
-                : collect(),
             'slaRule' => SlaRule::resolve($ticket->priority, $ticket->department_id),
             'requesterStats' => [
                 'opened' => Ticket::where('user_id', $ticket->user_id)->count(),
@@ -237,28 +129,14 @@ class TicketController extends Controller
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $next = TicketStatus::from($validated['status']);
-        $previous = $ticket->status;
+        $message = TicketWorkflow::changeStatus(
+            $ticket,
+            TicketStatus::from($validated['status']),
+            $validated['note'] ?? null,
+            $request->user(),
+        );
 
-        if ($next === $previous) {
-            return back()->with('success', __('Status is already :status.', ['status' => $next->label()]));
-        }
-
-        $ticket->forceFill([
-            'status' => $next,
-            'resolved_at' => $next === TicketStatus::Resolved ? now() : ($next->isFinal() ? $ticket->resolved_at : null),
-            'closed_at' => $next === TicketStatus::Closed ? now() : null,
-        ])->save();
-
-        $this->history($ticket, $previous, $next, $request->user(), $validated['note'] ?? null);
-
-        AuditLogger::record('ticket.status', $ticket, __(':name moved :ref to :status.', [
-            'name' => $request->user()->name,
-            'ref' => $ticket->reference,
-            'status' => $next->label(),
-        ]), ['from' => $previous->value, 'to' => $next->value]);
-
-        return back()->with('success', __('Status updated to :status.', ['status' => $next->label()]));
+        return back()->with('success', $message);
     }
 
     public function updateDepartment(Request $request, Ticket $ticket): RedirectResponse
@@ -269,32 +147,13 @@ class TicketController extends Controller
             'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')],
         ]);
 
-        $departmentId = $validated['department_id'] ?? null;
+        $message = TicketWorkflow::changeDepartment(
+            $ticket,
+            $validated['department_id'] ?? null,
+            $request->user(),
+        );
 
-        if ($ticket->department_id === $departmentId) {
-            return back()->with('success', __('Ticket is already routed to that department.'));
-        }
-
-        $previous = $ticket->department?->name;
-
-        $ticket->forceFill([
-            'department_id' => $departmentId,
-            'due_at' => $ticket->isFinal()
-                ? $ticket->due_at
-                : now()->addHours(TicketMeta::resolutionHours($ticket->priority, $departmentId)),
-        ])->save();
-
-        $ticket->load('department');
-
-        AuditLogger::record('ticket.department', $ticket, __(':name routed :ref to :department.', [
-            'name' => $request->user()->name,
-            'ref' => $ticket->reference,
-            'department' => $ticket->department?->name ?? __('no department'),
-        ]), ['from' => $previous, 'to' => $ticket->department?->name]);
-
-        return back()->with('success', __('Ticket routed to :department.', [
-            'department' => $ticket->department?->name ?? __('no department'),
-        ]));
+        return back()->with('success', $message);
     }
 
     public function updatePriority(Request $request, Ticket $ticket): RedirectResponse
@@ -307,29 +166,13 @@ class TicketController extends Controller
             'priority' => ['required', 'string', Rule::in($allowed)],
         ]);
 
-        $next = TicketPriority::from($validated['priority']);
+        $message = TicketWorkflow::changePriority(
+            $ticket,
+            TicketPriority::from($validated['priority']),
+            $request->user(),
+        );
 
-        if ($next === $ticket->priority) {
-            return back()->with('success', __('Priority is already :priority.', ['priority' => $next->label()]));
-        }
-
-        $previous = $ticket->priority;
-
-        $ticket->forceFill([
-            'priority' => $next,
-            'due_at' => $ticket->isFinal()
-                ? $ticket->due_at
-                : now()->addHours(TicketMeta::resolutionHours($next, $ticket->department_id)),
-        ])->save();
-
-        AuditLogger::record('ticket.priority', $ticket, __(':name changed :ref priority from :from to :to.', [
-            'name' => $request->user()->name,
-            'ref' => $ticket->reference,
-            'from' => $previous->label(),
-            'to' => $next->label(),
-        ]), ['from' => $previous->value, 'to' => $next->value]);
-
-        return back()->with('success', __('Priority updated to :priority.', ['priority' => $next->label()]));
+        return back()->with('success', $message);
     }
 
     public function assign(Request $request, Ticket $ticket): RedirectResponse
@@ -345,22 +188,9 @@ class TicketController extends Controller
             ? User::query()->findOrFail($validated['assigned_to'])
             : null;
 
-        $ticket->forceFill(['assigned_to' => $agent?->id])->save();
+        $message = TicketWorkflow::assign($ticket, $agent, $validated['note'] ?? null, $request->user());
 
-        TicketAssignment::query()->create([
-            'ticket_id' => $ticket->id,
-            'user_id' => $agent?->id,
-            'assigned_by' => $request->user()->id,
-            'note' => $validated['note'] ?? null,
-        ]);
-
-        AuditLogger::record('ticket.assigned', $ticket, $agent
-            ? __(':name assigned :ref to :agent.', ['name' => $request->user()->name, 'ref' => $ticket->reference, 'agent' => $agent->name])
-            : __(':name unassigned :ref.', ['name' => $request->user()->name, 'ref' => $ticket->reference]));
-
-        return back()->with('success', $agent
-            ? __('Ticket assigned to :agent.', ['agent' => $agent->name])
-            : __('Ticket is now unassigned.'));
+        return back()->with('success', $message);
     }
 
     public function updateTags(Request $request, Ticket $ticket): RedirectResponse
@@ -457,30 +287,9 @@ class TicketController extends Controller
         return $disk->download($attachment->file_path, $attachment->file_name);
     }
 
-    /**
-     * @param  array<int, UploadedFile>  $files
-     */
-    private function storeAttachments(Ticket $ticket, array $files, User $user, ?int $replyId): void
-    {
-        foreach ($files as $file) {
-            $path = $file->store('attachments/'.$ticket->id, 'public');
-
-            TicketAttachment::query()->create([
-                'ticket_id' => $ticket->id,
-                'ticket_reply_id' => $replyId,
-                'uploaded_by' => $user->id,
-                'file_name' => $file->getClientOriginalName(),
-                'file_path' => $path,
-                'mime_type' => $file->getClientMimeType(),
-                'file_size' => $file->getSize(),
-            ]);
-        }
-    }
-
     private function history(Ticket $ticket, ?TicketStatus $from, TicketStatus $to, User $user, ?string $note): void
     {
-        TicketStatusHistory::query()->create([
-            'ticket_id' => $ticket->id,
+        $ticket->statusHistories()->create([
             'changed_by' => $user->id,
             'from_status' => $from,
             'to_status' => $to,
