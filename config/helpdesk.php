@@ -29,4 +29,20 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Notifications and queues
+    |--------------------------------------------------------------------------
+    |
+    | Ticket events fan out through jobs on their own queue, so a slow mail
+    | server never holds up a request. Run a worker for it:
+    |
+    |   php artisan queue:work --queue=notifications,default
+    |
+    */
+
+    'notifications' => [
+        'queue' => env('HELPDESK_NOTIFICATION_QUEUE', 'notifications'),
+    ],
+
 ];

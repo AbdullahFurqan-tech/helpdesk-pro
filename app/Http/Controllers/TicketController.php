@@ -4,8 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
-use App\Models\Category;
-use App\Models\Department;
+use App\Events\TicketStatusChanged;
 use App\Models\SlaRule;
 use App\Models\Tag;
 use App\Models\Ticket;
@@ -237,6 +236,8 @@ class TicketController extends Controller
             'ref' => $ticket->reference,
         ]));
 
+        TicketStatusChanged::dispatch($ticket, $previous, TicketStatus::Closed, $request->user());
+
         return back()->with('success', __('Ticket closed. You can reopen it if the issue returns.'));
     }
 
@@ -262,6 +263,8 @@ class TicketController extends Controller
             'name' => $request->user()->name,
             'ref' => $ticket->reference,
         ]));
+
+        TicketStatusChanged::dispatch($ticket, $previous, TicketStatus::Open, $request->user());
 
         return back()->with('success', __('Ticket reopened.'));
     }
