@@ -71,6 +71,8 @@ Seeded demo accounts (all with password `password`):
 | Livewire interface | `TicketList`, `TicketSearch`, `TicketFilters`, `TicketCreate`, `TicketDetails`, `TicketStatus` and `TicketAssignment` components drive the queue, the create form and the detail screen; badge, details and triage panels refresh in place after every change |
 | Reporting | Analytics with 14-day created/resolved volume, response and resolution averages, SLA compliance, breakdowns by status/priority/department and agent workload; audit log of every tracked action |
 | Shell | Role-aware grouped sidebar with live open-ticket counter, global ticket search, notification bell with unread count and mark-all-read |
+| Notifications | Ticket events fan out to database and email notifications, delivered by queued jobs with retries and backoff on their own `notifications` queue |
+| Failed jobs | A delivery that exhausts its retries is kept in `failed_jobs` with the exception and its ticket context, ready to inspect and replay |
 
 ## Project structure
 
@@ -85,6 +87,12 @@ app/
   Models/                    # Eloquent models for the whole schema
   Support/                   # AuditLogger, TicketMeta (lookups), TicketWorkflow (ticket writes),
                              # TicketAttachments (validation, private storage, safe names, deletion)
+  Events/                    # TicketCreated, TicketAssigned, TicketReplied, TicketStatusChanged
+  Listeners/                 # SendTicketCreatedNotification, NotifyAssignedAgent,
+                             # NotifyCustomerOfReply, NotifyCustomerOfStatusChange
+  Notifications/             # TicketNotification base plus one notification per event
+  Jobs/                      # ProcessNotificationJob, SendEmailJob
+  Mail/                      # TicketReceiptMail
   Livewire/                  # Auth and profile components, plus Livewire/Tickets/*
   View/Components/           # AppLayout / GuestLayout component classes
 resources/
@@ -108,6 +116,7 @@ resources/
     livewire/                # Volt auth and profile components
     livewire/tickets/        # TicketList, TicketSearch, TicketFilters, TicketCreate,
                              # TicketDetails, TicketStatus, TicketAssignment and TicketConversation views
+    mail/                    # Ticket receipt email sent by SendEmailJob
 routes/
   web.php                    # Dashboard, tickets, directories, notifications, profile, logout
   auth.php                   # Breeze auth routes (Volt)
@@ -128,6 +137,7 @@ routes/
 | `ticket_status_histories` | Immutable status transition log |
 | `ticket_assignments` | Assignment history (who assigned whom, and when) |
 | `notifications` | Laravel's database notifications, with the ticket id in the JSON payload |
+| `jobs` / `job_batches` / `failed_jobs` | Queued deliveries, batches, and the dead-letter record for jobs that exhausted their retries |
 | `tags` / `tag_ticket` | Agent-facing labels and their many-to-many link to tickets |
 | `priorities` | Admin-editable settings per priority: guidance text, default response/resolution hours, order, availability |
 | `ticket_statuses` | Admin-editable settings per status: description, order, availability |
@@ -175,6 +185,32 @@ Where the roles land in practice:
 
 Everything under `/dashboard`, `/tickets`, `/departments`, `/categories` and `/team` requires an authenticated, verified, active account.
 
+## Events, notifications and queues
+
+Every ticket write goes through `App\Support\TicketWorkflow`, which dispatches a domain event once the database transaction has been committed:
+
+| Event | Fired when | Listener |
+| --- | --- | --- |
+| `TicketCreated` | a requester opens a ticket | `SendTicketCreatedNotification` — notifies active administrators and the department's agents, and emails the requester a receipt |
+| `TicketAssigned` | a ticket is routed to an agent, or back to the queue | `NotifyAssignedAgent` — notifies the new agent; unassignment and self-assignment stay silent |
+| `TicketReplied` | a reply or an internal note is added | `NotifyCustomerOfReply` — notifies the customer of a public staff reply, or the assigned agent (administrators when unassigned) of a customer reply; internal notes notify nobody |
+| `TicketStatusChanged` | any status move, including close and reopen | `NotifyCustomerOfStatusChange` — notifies the requester and the assigned agent, never the person who made the change |
+
+Listeners live in `app/Listeners` and are discovered automatically. They decide the audience and queue work; they never send anything themselves, so a slow mail server cannot delay a request.
+
+- **Notifications** extend `App\Notifications\TicketNotification` and use the `database` channel (the topbar bell) plus `mail`. Only scalars are held — ticket id, reference, subject, message and link — so the JSON payload stays small and the object serialises cleanly onto the queue.
+- **Jobs** are the queued unit: `ProcessNotificationJob` delivers one notification, `SendEmailJob` sends the receipt mailable. Both run on the `notifications` queue (`HELPDESK_NOTIFICATION_QUEUE`), take three attempts with backoff, skip deactivated accounts and log their failures.
+- **Failed jobs** are written to the `failed_jobs` table with the exception, so a mail outage never loses a ticket event. Inspect and replay them from the command line.
+
+`QUEUE_CONNECTION=database` is the default in `.env.example`; the test suite runs on the `sync` connection, so events are dispatched and delivered inline. Start a worker (the `composer dev` script already runs one):
+
+```bash
+php artisan queue:work --queue=notifications,default
+php artisan queue:failed      # list deliveries that gave up
+php artisan queue:retry all   # replay them once the cause is fixed
+php artisan queue:flush       # discard them
+```
+
 ## Theming notes
 
 Dark mode uses a `.dark` class on `<html>` (see the `@custom-variant dark` rule in `resources/css/app.css`). The class is applied by an inline script in the layouts before first paint for both the application and guest shells, so there is no flash of the wrong theme on load.
@@ -192,6 +228,8 @@ Breeze includes feature tests for authentication and profile management under `t
 The authorization suite lives in `tests/Feature/Authorization`: the role matrix and gates, ticket visibility and every ticket action per role, the role management screen (including revoking a permission and seeing it enforced), and route-level access plus the deactivated-account middleware.
 
 The Livewire suite (`tests/Feature/LivewireTicketsTest.php`) covers the interactive queue (visibility, live search, filters, sorting), the search and filter events, status/priority updates, assignment and department routing, permission enforcement inside the components, and the create form with attachments.
+
+The notification suite (`tests/Feature/TicketNotificationTest.php`) covers the event → listener → job chain for all four events: which accounts are queued a notification, that internal notes never reach the customer, the unassigned-reply fallback, the receipt email, the database payload, deactivated accounts being skipped, and the failure logging behind `failed_jobs`.
 
 The conversation suite (`tests/Feature/TicketConversationTest.php`) covers public replies and internal notes, the status and first-response rules, private attachment storage, sanitised file names, rejection of disallowed/oversized/excessive uploads, download authorization (including files on internal notes), attachment deletion by the uploader and by staff, and the settled-ticket guard.
 
@@ -214,8 +252,9 @@ php artisan db:seed                 # reference data + demo data only
 - **Roles & authorization** (permissions, gates, policies, middleware, role management, authorization tests) ✅
 - **Phase 4 — Ticket management** (creation with attachments, listing and filters, detail, assignment, status and priority changes, category selection, department routing) ✅
 - **Phase 5 — Livewire ticket interface** (interactive list, search, filters, sorting, pagination, in-place status/priority/assignment updates and create form) ✅
-- **Phase 6 — Replies, internal notes and attachments** (Livewire conversation, public replies, agent-only notes, validated private uploads, authorised downloads and deletion) ✅ (current)
-- Phase 7 onward: notifications on ticket activity, canned responses, email ingestion, knowledge base.
+- **Phase 6 — Replies, internal notes and attachments** (Livewire conversation, public replies, agent-only notes, validated private uploads, authorised downloads and deletion) ✅
+- **Phase 7 — Notifications, events and queues** (domain events, listeners, database + email notifications, queued jobs, retries and failed jobs) ✅ (current)
+- Phase 8 onward: canned responses, email ingestion, knowledge base, reporting exports.
 
 ## License
 

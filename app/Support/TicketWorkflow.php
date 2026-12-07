@@ -4,6 +4,10 @@ namespace App\Support;
 
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
+use App\Events\TicketAssigned;
+use App\Events\TicketCreated;
+use App\Events\TicketReplied;
+use App\Events\TicketStatusChanged;
 use App\Models\Category;
 use App\Models\Ticket;
 use App\Models\TicketAssignment;
@@ -63,6 +67,9 @@ final class TicketWorkflow
             'name' => $user->name,
             'ref' => $ticket->reference,
         ]), ['priority' => $priority->value, 'department_id' => $departmentId]);
+
+        // Only once the ticket is committed do the listeners read it.
+        TicketCreated::dispatch($ticket, $user);
 
         return $ticket;
     }
@@ -133,6 +140,8 @@ final class TicketWorkflow
                 'attachments' => count($files),
             ]);
 
+        TicketReplied::dispatch($ticket, $reply, $author);
+
         return $reply;
     }
 
@@ -163,6 +172,8 @@ final class TicketWorkflow
             'ref' => $ticket->reference,
             'status' => $next->label(),
         ]), ['from' => $previous->value, 'to' => $next->value]);
+
+        TicketStatusChanged::dispatch($ticket, $previous, $next, $user);
 
         return __('Status updated to :status.', ['status' => $next->label()]);
     }
@@ -206,6 +217,8 @@ final class TicketWorkflow
         AuditLogger::record('ticket.assigned', $ticket, $agent
             ? __(':name assigned :ref to :agent.', ['name' => $actor->name, 'ref' => $ticket->reference, 'agent' => $agent->name])
             : __(':name unassigned :ref.', ['name' => $actor->name, 'ref' => $ticket->reference]));
+
+        TicketAssigned::dispatch($ticket, $agent, $actor);
 
         return $agent
             ? __('Ticket assigned to :agent.', ['agent' => $agent->name])
