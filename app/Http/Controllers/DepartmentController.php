@@ -15,6 +15,8 @@ class DepartmentController extends Controller
 {
     public function index(): View
     {
+        $this->authorize('viewAny', Department::class);
+
         return view('departments.index', [
             'departments' => Department::query()
                 ->withCount(['users', 'categories', 'tickets'])
@@ -27,6 +29,8 @@ class DepartmentController extends Controller
 
     public function create(): View
     {
+        $this->authorize('create', Department::class);
+
         return view('departments.create', [
             'department' => new Department(['is_active' => true]),
         ]);
@@ -34,6 +38,8 @@ class DepartmentController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->authorize('create', Department::class);
+
         $validated = $this->validateDepartment($request);
 
         $department = Department::query()->create($validated + ['slug' => $this->uniqueSlug($validated['name'])]);
@@ -50,6 +56,8 @@ class DepartmentController extends Controller
 
     public function edit(Department $department): View
     {
+        $this->authorize('update', $department);
+
         return view('departments.edit', [
             'department' => $department,
         ]);
@@ -57,6 +65,8 @@ class DepartmentController extends Controller
 
     public function update(Request $request, Department $department): RedirectResponse
     {
+        $this->authorize('update', $department);
+
         $validated = $this->validateDepartment($request, $department);
 
         if ($department->name !== $validated['name']) {
@@ -77,6 +87,8 @@ class DepartmentController extends Controller
 
     public function destroy(Request $request, Department $department): RedirectResponse
     {
+        $this->authorize('delete', $department);
+
         if ($department->tickets()->exists()) {
             return back()->with('error', __(':name still has tickets. Move or close them before deleting the department.', [
                 'name' => $department->name,

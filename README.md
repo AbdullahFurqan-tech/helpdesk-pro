@@ -68,9 +68,11 @@ Seeded demo accounts (all with password `password`):
 
 ```
 app/
-  Enums/                     # TicketStatus, TicketPriority
-  Http/Controllers/          # Dashboard, tickets, replies, users, departments, categories,
-                             # team, analytics, audit log, settings, notifications
+  Enums/                     # TicketStatus, TicketPriority, Permission (the ability list)
+  Http/Middleware/           # EnsureUserHasPermission, EnsureAccountIsActive
+  Policies/                  # Ticket, User, Department, Category and Role policies
+  Http/Controllers/          # Dashboard, tickets, replies, users, roles, departments,
+                             # categories, team, analytics, audit log, settings, notifications
   Http/Controllers/Auth/     # Breeze authentication controllers
   Models/                    # Eloquent models for the whole schema
   Support/                   # AuditLogger, TicketMeta (priorities, statuses, SLA lookups)
@@ -92,7 +94,7 @@ resources/
     categories/              # Directory plus create/edit forms
     analytics/               # Reporting dashboard
     audit/                   # Audit log
-    settings/                # Priorities, statuses, SLA rules and tags
+    settings/                # Priorities, statuses, SLA rules, tags and the role matrix
     team/                    # Team directory
     livewire/                # Volt auth and profile components
 routes/
@@ -106,6 +108,7 @@ routes/
 | --- | --- |
 | `users` | Accounts, extended with `role_id`, `department_id`, `job_title`, `is_active`, `last_seen_at` |
 | `roles` | `admin`, `agent`, `requester` |
+| `permissions` / `permission_role` | Every ability in the desk, and the role → permission matrix that grants it |
 | `departments` | Support teams, with an optional routing email |
 | `categories` | Per-department ticket categories |
 | `tickets` | Requester, assigned agent, department, category, status, priority and lifecycle timestamps |
@@ -134,15 +137,32 @@ Statuses and priorities are PHP backed enums (`App\Enums\TicketStatus`, `App\Enu
 
 Foreign keys default to `nullOnDelete` for soft references (department, category, agent) and `cascadeOnDelete` for data that cannot exist without its ticket. Composite indexes cover the common board/report filters (`status` + `priority`, `assigned_to` + `status`, `user_id` + `status`, `created_at`).
 
-## Screens and access
+## Roles and authorization
 
-Everything under `/dashboard`, `/tickets`, `/departments`, `/categories` and `/team` requires an authenticated, verified account.
+Access control is permission based, not role-shaped `if` statements. `App\Enums\Permission` declares every ability in the desk; the `permissions` table and the `permission_role` pivot hold what each role may do; and gates, policies, middleware and the interface all read from that one matrix.
 
-Admins and agents see every ticket. Requesters only see their own tickets — the queue, dashboard counters and agent workload are scoped accordingly, and opening somebody else's ticket returns `403`. Internal notes on a ticket are hidden from requesters.
+| Role | May |
+| --- | --- |
+| Administrator | Everything: users, roles, departments, categories, settings, reports, all tickets, assignment |
+| Support agent | View assigned tickets and the unassigned queue, reply, add internal notes, change status, priority and tags |
+| Requester (customer) | Create tickets, view and reply to their own |
 
-The workflow is role-aware: requesters create tickets and reply, close or reopen their own; agents and admins additionally change status and priority, assign tickets, add tags and internal notes. Only admins reach `/users`, `/analytics`, `/audit-log` and `/settings/*`, enforced by the `admin` gate. Every tracked action is written to `audit_logs`.
+Administrators always hold every permission. Their matrix is read-only, so the desk cannot be locked out of its own administration.
 
-Internal notes are never shown to requesters, and attachments are only downloadable by the ticket owner or staff.
+- **Gates** — one gate per permission (`users.manage`, `tickets.assign`, …) so Blade can use `@can('roles.manage')`.
+- **Policies** — `TicketPolicy`, `UserPolicy`, `DepartmentPolicy`, `CategoryPolicy` and `RolePolicy` answer the model-level questions (may this user read *this* ticket, assign it, settle it). Controllers call `$this->authorize(...)` and never trust the URL.
+- **Middleware** — `permission:...` guards every administration route group (and each agent ticket action), and `active` signs a deactivated account out mid-session.
+- **Role management** — `/settings/roles` shows the matrix per role and saves changes; updates are written to the audit log.
+- **Scoping** — `Ticket::visibleTo()` is the single rule behind the queue, the dashboard counters and the sidebar badge, so no screen can disagree with the policy.
+
+Where the roles land in practice:
+
+- Agents see the unassigned queue plus the tickets assigned to them; another agent's ticket returns `403`.
+- Requesters only ever see their own tickets, in the queue and on the dashboard; anybody else's returns `403`.
+- Only administrators assign tickets, manage accounts, roles, catalogues, settings and reports.
+- Internal notes are never shown to requesters, and attachments are only downloadable by people who can read the ticket.
+
+Everything under `/dashboard`, `/tickets`, `/departments`, `/categories` and `/team` requires an authenticated, verified, active account.
 
 ## Theming notes
 
@@ -157,6 +177,8 @@ php artisan test
 ```
 
 Breeze includes feature tests for authentication and profile management under `tests/Feature`.
+
+The authorization suite lives in `tests/Feature/Authorization`: the role matrix and gates, ticket visibility and every ticket action per role, the role management screen (including revoking a permission and seeing it enforced), and route-level access plus the deactivated-account middleware.
 
 ## Seeding
 
@@ -173,7 +195,8 @@ php artisan db:seed                 # reference data + demo data only
 - **Phase 2 — Database architecture** ✅
 - **Phase 2 UI — dashboard, ticket queue and detail, department/category/team directories** ✅
 - **Phase 3 — Ticket lifecycle** (create, attachments, replies, internal notes, close/reopen, status/priority/assignment, tags) ✅
-- **Phase 4 — Administration** (users, departments, categories, priorities, statuses, SLA rules, tags, analytics, audit log) ✅ (current)
+- **Phase 4 — Administration** (users, departments, categories, priorities, statuses, SLA rules, tags, analytics, audit log) ✅
+- **Phase 3 delivery — Roles & authorization** (permissions, gates, policies, middleware, role management, authorization tests) ✅ (current)
 - Phase 5 onward: notifications on ticket activity, canned responses, email ingestion, knowledge base.
 
 ## License

@@ -18,9 +18,14 @@ class TicketReplyController extends Controller
     public function store(Request $request, Ticket $ticket): RedirectResponse
     {
         $user = $request->user();
-        $canManage = $user->canManageTickets();
 
-        abort_if(! $canManage && $ticket->user_id !== $user->id, 403);
+        $this->authorize('reply', $ticket);
+
+        if ($request->boolean('is_internal')) {
+            $this->authorize('addInternalNote', $ticket);
+        }
+
+        $canManage = $user->canManageTickets();
 
         if ($ticket->isClosed()) {
             return back()->with('error', __('This ticket is closed. Reopen it before adding a reply.'));

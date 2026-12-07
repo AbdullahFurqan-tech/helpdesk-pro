@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PriorityController;
+use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SlaRuleController;
 use App\Http\Controllers\StatusSettingController;
 use App\Http\Controllers\TagController;
@@ -20,65 +21,84 @@ use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', 'active'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 
-    // Tickets: everyone can open one and follow their own.
+    // Tickets: every role reaches the queue, the policy decides what it contains.
     Route::get('tickets', [TicketController::class, 'index'])->name('tickets.index');
-    Route::get('tickets/create', [TicketController::class, 'create'])->name('tickets.create');
-    Route::post('tickets', [TicketController::class, 'store'])->name('tickets.store');
     Route::get('tickets/{ticket}', [TicketController::class, 'show'])->whereNumber('ticket')->name('tickets.show');
-    Route::post('tickets/{ticket}/replies', [TicketReplyController::class, 'store'])->name('tickets.replies.store');
-    Route::post('tickets/{ticket}/close', [TicketController::class, 'close'])->name('tickets.close');
-    Route::post('tickets/{ticket}/reopen', [TicketController::class, 'reopen'])->name('tickets.reopen');
     Route::get('tickets/{ticket}/attachments/{attachment}', [TicketController::class, 'downloadAttachment'])
         ->whereNumber(['ticket', 'attachment'])
         ->name('tickets.attachments.download');
 
-    // Agent actions.
-    Route::middleware('can:manage-tickets')->group(function () {
-        Route::patch('tickets/{ticket}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
-        Route::patch('tickets/{ticket}/priority', [TicketController::class, 'updatePriority'])->name('tickets.priority');
-        Route::patch('tickets/{ticket}/assign', [TicketController::class, 'assign'])->name('tickets.assign');
-        Route::patch('tickets/{ticket}/tags', [TicketController::class, 'updateTags'])->name('tickets.tags');
+    Route::middleware('permission:tickets.create')->group(function () {
+        Route::get('tickets/create', [TicketController::class, 'create'])->name('tickets.create');
+        Route::post('tickets', [TicketController::class, 'store'])->name('tickets.store');
     });
 
-    // Directories: everyone can browse, admins can edit.
+    Route::post('tickets/{ticket}/replies', [TicketReplyController::class, 'store'])->name('tickets.replies.store');
+    Route::post('tickets/{ticket}/close', [TicketController::class, 'close'])->name('tickets.close');
+    Route::post('tickets/{ticket}/reopen', [TicketController::class, 'reopen'])->name('tickets.reopen');
+
+    // Agent actions. Each ability has its own permission and its own policy check.
+    Route::patch('tickets/{ticket}/status', [TicketController::class, 'updateStatus'])
+        ->middleware('permission:tickets.change-status')
+        ->name('tickets.status');
+    Route::patch('tickets/{ticket}/priority', [TicketController::class, 'updatePriority'])
+        ->middleware('permission:tickets.update-priority')
+        ->name('tickets.priority');
+    Route::patch('tickets/{ticket}/assign', [TicketController::class, 'assign'])
+        ->middleware('permission:tickets.assign')
+        ->name('tickets.assign');
+    Route::patch('tickets/{ticket}/tags', [TicketController::class, 'updateTags'])
+        ->middleware('permission:tickets.update-tags')
+        ->name('tickets.tags');
+
+    // Directories: everyone can browse, the permissions gate the editing.
     Route::get('departments', [DepartmentController::class, 'index'])->name('departments.index');
     Route::get('categories', [CategoryController::class, 'index'])->name('categories.index');
     Route::get('team', [TeamController::class, 'index'])->name('team.index');
 
-    Route::middleware('can:view-customer-history')->group(function () {
-        Route::get('customers/{user}', [UserController::class, 'show'])->whereNumber('user')->name('users.show');
-    });
+    Route::get('customers/{user}', [UserController::class, 'show'])
+        ->whereNumber('user')
+        ->middleware('permission:tickets.view-all,tickets.view-assigned')
+        ->name('users.show');
 
     Route::post('notifications/read', [NotificationController::class, 'markAllRead'])->name('notifications.read');
 
     Route::view('profile', 'profile')->name('profile');
 
     // Administration.
-    Route::middleware('can:admin')->group(function () {
+    Route::middleware('permission:users.manage')->group(function () {
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::get('users/create', [UserController::class, 'create'])->name('users.create');
         Route::post('users', [UserController::class, 'store'])->name('users.store');
         Route::get('users/{user}/edit', [UserController::class, 'edit'])->whereNumber('user')->name('users.edit');
         Route::patch('users/{user}', [UserController::class, 'update'])->whereNumber('user')->name('users.update');
+    });
 
+    Route::middleware('permission:departments.manage')->group(function () {
         Route::get('departments/create', [DepartmentController::class, 'create'])->name('departments.create');
         Route::post('departments', [DepartmentController::class, 'store'])->name('departments.store');
         Route::get('departments/{department}/edit', [DepartmentController::class, 'edit'])->whereNumber('department')->name('departments.edit');
         Route::patch('departments/{department}', [DepartmentController::class, 'update'])->whereNumber('department')->name('departments.update');
         Route::delete('departments/{department}', [DepartmentController::class, 'destroy'])->whereNumber('department')->name('departments.destroy');
+    });
 
+    Route::middleware('permission:categories.manage')->group(function () {
         Route::get('categories/create', [CategoryController::class, 'create'])->name('categories.create');
         Route::post('categories', [CategoryController::class, 'store'])->name('categories.store');
         Route::get('categories/{category}/edit', [CategoryController::class, 'edit'])->whereNumber('category')->name('categories.edit');
         Route::patch('categories/{category}', [CategoryController::class, 'update'])->whereNumber('category')->name('categories.update');
         Route::delete('categories/{category}', [CategoryController::class, 'destroy'])->whereNumber('category')->name('categories.destroy');
+    });
 
+    Route::middleware('permission:reports.view')->group(function () {
         Route::get('analytics', [AnalyticsController::class, 'index'])->name('analytics.index');
         Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit.index');
+    });
 
+    Route::middleware('permission:settings.manage')->group(function () {
         Route::get('settings/priorities', [PriorityController::class, 'index'])->name('settings.priorities');
         Route::patch('settings/priorities/{priority}', [PriorityController::class, 'update'])->whereNumber('priority')->name('settings.priorities.update');
 
@@ -93,6 +113,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('settings/tags', [TagController::class, 'index'])->name('settings.tags');
         Route::post('settings/tags', [TagController::class, 'store'])->name('settings.tags.store');
         Route::delete('settings/tags/{tag}', [TagController::class, 'destroy'])->whereNumber('tag')->name('settings.tags.destroy');
+    });
+
+    Route::middleware('permission:roles.manage')->group(function () {
+        Route::get('settings/roles', [RoleController::class, 'index'])->name('settings.roles');
+        Route::patch('settings/roles/{role}', [RoleController::class, 'update'])->whereNumber('role')->name('settings.roles.update');
     });
 });
 

@@ -14,6 +14,8 @@ use App\Models\Ticket;
 use App\Models\TicketReply;
 use App\Models\TicketStatusSetting;
 use App\Models\User;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -37,9 +39,8 @@ class HelpdeskFlowTest extends TestCase
 
         Storage::fake('public');
 
-        foreach ([[Role::ADMIN, 'Administrator'], [Role::AGENT, 'Support Agent'], [Role::REQUESTER, 'Requester']] as [$name, $label]) {
-            Role::query()->create(['name' => $name, 'label' => $label]);
-        }
+        $this->seed(RoleSeeder::class);
+        $this->seed(PermissionSeeder::class);
 
         foreach (TicketStatus::cases() as $index => $status) {
             TicketStatusSetting::query()->create([
@@ -194,7 +195,14 @@ class HelpdeskFlowTest extends TestCase
 
         $this->assertSame(TicketPriority::Urgent, $ticket->fresh()->priority);
 
+        // Phase 3: routing is an administrator capability, not an agent one.
         $this->actingAs($this->agent)
+            ->patch(route('tickets.assign', $ticket), ['assigned_to' => $this->agent->id, 'note' => 'Mine'])
+            ->assertForbidden();
+
+        $this->assertNull($ticket->fresh()->assigned_to);
+
+        $this->actingAs($this->admin)
             ->patch(route('tickets.assign', $ticket), ['assigned_to' => $this->agent->id, 'note' => 'Mine'])
             ->assertRedirect();
 

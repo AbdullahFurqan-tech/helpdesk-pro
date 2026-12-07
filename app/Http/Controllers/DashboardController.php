@@ -15,11 +15,10 @@ class DashboardController extends Controller
     public function __invoke(): View
     {
         $user = request()->user();
-        $canManage = $user->isAdmin() || $user->isAgent();
+        $canManage = $user->canManageTickets();
 
-        // Agents and admins see the whole queue, requesters only their own tickets.
-        $base = fn (): Builder => Ticket::query()
-            ->when(! $canManage, fn (Builder $query) => $query->where('user_id', $user->id));
+        // Counters follow the same visibility rule as the ticket queue itself.
+        $base = fn (): Builder => Ticket::query()->visibleTo($user);
 
         $statusCounts = $this->statusCounts($base());
         $total = $statusCounts->sum();

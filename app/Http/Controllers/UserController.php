@@ -21,6 +21,8 @@ class UserController extends Controller
 {
     public function index(Request $request): View
     {
+        $this->authorize('viewAny', User::class);
+
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'role' => ['nullable', 'string', 'max:30'],
@@ -65,6 +67,8 @@ class UserController extends Controller
 
     public function create(): View
     {
+        $this->authorize('create', User::class);
+
         return view('users.create', [
             'roles' => Role::query()->orderBy('name')->get(),
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
@@ -73,6 +77,8 @@ class UserController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->authorize('create', User::class);
+
         $validated = $this->validateUser($request);
 
         $user = User::query()->create($validated + [
@@ -93,6 +99,8 @@ class UserController extends Controller
 
     public function show(User $user): View
     {
+        $this->authorize('view', $user);
+
         $user->load(['role', 'department']);
 
         $tickets = $user->tickets()
@@ -129,6 +137,8 @@ class UserController extends Controller
 
     public function edit(User $user): View
     {
+        $this->authorize('update', $user);
+
         return view('users.edit', [
             'user' => $user->load(['role', 'department']),
             'roles' => Role::query()->orderBy('name')->get(),
@@ -138,6 +148,8 @@ class UserController extends Controller
 
     public function update(Request $request, User $user): RedirectResponse
     {
+        $this->authorize('update', $user);
+
         $validated = $this->validateUser($request, $user);
 
         if (($validated['password'] ?? null) === null) {
