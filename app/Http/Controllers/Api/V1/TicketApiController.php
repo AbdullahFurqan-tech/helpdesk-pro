@@ -2,19 +2,18 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Http\Controllers\Api\V1\Resources\CategoryResource;
-use App\Http\Controllers\Api\V1\Resources\DepartmentResource;
+use App\Enums\Permission;
 use App\Http\Controllers\Api\V1\Resources\TicketResource;
 use App\Http\Controllers\Api\V1\Resources\TicketReplyResource;
 use App\Http\Requests\Api\V1\StoreTicketReplyRequest;
 use App\Http\Requests\Api\V1\StoreTicketRequest;
-use App\Models\Category;
-use App\Models\Department;
 use App\Models\Ticket;
 use App\Models\TicketReply;
+use App\Support\TicketWorkflow;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Http\Resources\Json\ResourceCollection;
 
 class TicketApiController extends ApiController
 {
@@ -26,20 +25,20 @@ class TicketApiController extends ApiController
             ->visibleTo($request->user())
             ->with(['requester', 'agent', 'department', 'category'])
             ->latest('created_at')
-            ->paginate($request->integer('per_page', 25));
+            ->paginate($this->perPage($request));
 
         return TicketResource::collection($tickets);
     }
 
-    public function store(StoreTicketRequest $request): JsonResource
+    public function store(StoreTicketRequest $request): JsonResponse
     {
-        $this->authorize('create', Ticket::class);
-
-        $ticket = Ticket::create($request->validated());
+        // The workflow owns creation: it stamps the requester from the token,
+        // derives the department from the category and starts the SLA clocks.
+        $ticket = TicketWorkflow::create($request->user(), $request->validated());
 
         $ticket->load(['requester', 'agent', 'department', 'category']);
 
-        return new TicketResource($ticket);
+        return (new TicketResource($ticket))->response()->setStatusCode(201);
     }
 
     public function show(Request $request, Ticket $ticket): JsonResource
@@ -57,18 +56,19 @@ class TicketApiController extends ApiController
 
         $replies = TicketReply::query()
             ->where('ticket_id', $ticket->getKey())
-            ->when($request->user()->hasPermission(Permission::AddInternalNotes), fn ($q) => $q)
-            ->when(! $request->user()->hasPermission(Permission::AddInternalNotes), fn ($q) => $q->public())
+            ->when(
+                ! $request->user()->hasPermission(Permission::AddInternalNotes),
+                fn ($query) => $query->public(),
+            )
             ->with('author')
             ->latest('created_at')
-            ->paginate($request->integer('per_page', 25));
+            ->paginate($this->perPage($request));
 
         return TicketReplyResource::collection($replies);
     }
 
-    public function storeReply(StoreTicketReplyRequest $request, Ticket $ticket): JsonResource
+    public function storeReply(StoreTicketReplyRequest $request, Ticket $ticket): JsonResponse
     {
-        $this->authorize('view', $ticket);
         $this->authorize('reply', $ticket);
 
         if ($request->boolean('is_internal')) {
@@ -81,15 +81,17 @@ class TicketApiController extends ApiController
             ], 422);
         }
 
-        $reply = TicketReply::create([
-            'ticket_id' => $ticket->getKey(),
-            'user_id' => $request->user()->id,
-            'body' => $request->string('body')->toString(),
-            'is_internal' => $request->boolean('is_internal'),
-        ]);
+        // The workflow downgrades the internal flag for requesters and updates
+        // the status, SLA clocks and audit trail.
+        $reply = TicketWorkflow::reply(
+            $ticket,
+            $request->user(),
+            $request->string('body')->toString(),
+            $request->boolean('is_internal'),
+        );
 
         $reply->load('author');
 
-        return new TicketReplyResource($reply);
+        return (new TicketReplyResource($reply))->response()->setStatusCode(201);
     }
 }

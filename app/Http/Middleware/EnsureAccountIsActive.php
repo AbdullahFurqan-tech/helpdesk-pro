@@ -17,6 +17,19 @@ class EnsureAccountIsActive
         $user = $request->user();
 
         if ($user !== null && ! $user->is_active) {
+            // A token issued before the account was deactivated must stop working.
+            $token = $user->currentAccessToken();
+
+            if ($token instanceof \Laravel\Sanctum\PersonalAccessToken) {
+                $token->delete();
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => __('This account has been deactivated. Contact an administrator.'),
+                ], 403);
+            }
+
             Auth::guard('web')->logout();
 
             $request->session()->invalidate();

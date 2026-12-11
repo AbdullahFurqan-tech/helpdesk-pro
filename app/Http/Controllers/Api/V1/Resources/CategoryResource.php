@@ -13,6 +13,7 @@ class CategoryResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'slug' => $this->slug,
+            'department_id' => $this->department_id,
             'description' => $this->description,
             'is_active' => $this->is_active,
             'department' => $this->whenLoaded('department', fn () => $this->department ? new DepartmentResource($this->department) : null),
