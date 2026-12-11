@@ -6,6 +6,7 @@ use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Models\Category;
 use App\Models\Department;
+use App\Models\Role;
 use App\Models\Ticket;
 use App\Models\TicketReply;
 use App\Models\User;
@@ -16,14 +17,36 @@ class TicketApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    private User $user;
+
+    private User $requester;
+
+    private Department $department;
+
+    private Category $category;
+
+    private Ticket $requesterTicket;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->seed();
         $this->user = User::firstWhere('email', 'admin@helpdesk.test');
+        $this->requester = User::firstWhere('email', 'requester@helpdesk.test');
         $this->department = Department::first();
         $this->category = Category::firstWhere('department_id', $this->department->id);
+
+        // A ticket the requester owns, so the policy answers are predictable.
+        $this->requesterTicket = Ticket::query()->create([
+            'subject' => 'Requester ticket',
+            'description' => 'Opened by the requester.',
+            'user_id' => $this->requester->id,
+            'department_id' => $this->department->id,
+            'category_id' => $this->category->id,
+            'status' => TicketStatus::Open,
+            'priority' => TicketPriority::Medium,
+        ]);
     }
 
     public function test_unauthenticated_request_returns_401(): void
@@ -54,7 +77,8 @@ class TicketApiTest extends TestCase
                     ],
                 ],
             ])
-            ->assertJsonCount(Ticket::where('user_id', $this->user->id)->count(), 'data');
+            ->assertJsonCount(25, 'data')
+            ->assertJsonPath('meta.total', Ticket::count());
 
         $this->assertIsArray($response->json('meta'));
         $this->assertIsArray($response->json('links'));
@@ -62,12 +86,17 @@ class TicketApiTest extends TestCase
 
     public function test_tickets_index_respects_view_scope(): void
     {
-        $requester = User::firstWhere('email', 'requester@helpdesk.test');
-
-        $response = $this->actingAs($requester)->getJson('/api/v1/tickets');
+        $response = $this->actingAs($this->requester)->getJson('/api/v1/tickets');
 
         $response->assertStatus(200)
-            ->assertJsonCount(0, 'data');
+            ->assertJsonPath(
+                'meta.total',
+                Ticket::query()->where('user_id', $this->requester->id)->count(),
+            );
+
+        collect($response->json('data'))->each(function (array $ticket): void {
+            $this->assertSame($this->requester->id, $ticket['user_id']);
+        });
     }
 
     public function test_tickets_index_merges_pagination_params(): void
@@ -83,7 +112,7 @@ class TicketApiTest extends TestCase
 
     public function test_ticket_show_returns_populated_ticket(): void
     {
-        $ticket = Ticket::firstWhere('user_id', $this->user->id);
+        $ticket = $this->requesterTicket;
 
         $response = $this->actingAs($this->user)->getJson("/api/v1/tickets/{$ticket->id}");
 
@@ -109,10 +138,11 @@ class TicketApiTest extends TestCase
 
     public function test_ticket_show_forbidden_for_unauthorized_user(): void
     {
-        $requester = User::firstWhere('email', 'requester@helpdesk.test');
-        $ticket = Ticket::firstWhere('user_id', $this->user->id);
+        $otherTicket = Ticket::query()
+            ->where('user_id', '!=', $this->requester->id)
+            ->firstOrFail();
 
-        $response = $this->actingAs($requester)->getJson("/api/v1/tickets/{$ticket->id}");
+        $response = $this->actingAs($this->requester)->getJson("/api/v1/tickets/{$otherTicket->id}");
 
         $response->assertStatus(403);
     }
@@ -126,7 +156,7 @@ class TicketApiTest extends TestCase
 
     public function test_replies_returns_only_public_for_requesters(): void
     {
-        $ticket = Ticket::firstWhere('user_id', $this->user->id);
+        $ticket = $this->requesterTicket;
 
         TicketReply::create([
             'ticket_id' => $ticket->id,
@@ -137,14 +167,12 @@ class TicketApiTest extends TestCase
 
         TicketReply::create([
             'ticket_id' => $ticket->id,
-            'user_id' => $this->user->id,
+            'user_id' => $ticket->user_id,
             'body' => 'Public reply',
             'is_internal' => false,
         ]);
 
-        $requester = User::firstWhere('email', 'requester@helpdesk.test');
-
-        $response = $this->actingAs($requester)->getJson("/api/v1/tickets/{$ticket->id}/replies");
+        $response = $this->actingAs($this->requester)->getJson("/api/v1/tickets/{$ticket->id}/replies");
 
         $response->assertStatus(200);
 
@@ -154,7 +182,7 @@ class TicketApiTest extends TestCase
 
     public function test_replies_include_internal_notes_for_staff(): void
     {
-        $ticket = Ticket::firstWhere('user_id', $this->user->id);
+        $ticket = $this->requesterTicket;
 
         TicketReply::create([
             'ticket_id' => $ticket->id,
@@ -171,7 +199,7 @@ class TicketApiTest extends TestCase
 
     public function test_store_reply_returns_created_reply(): void
     {
-        $ticket = Ticket::firstWhere('user_id', $this->user->id);
+        $ticket = $this->requesterTicket;
 
         $response = $this->actingAs($this->user)
             ->postJson("/api/v1/tickets/{$ticket->id}/replies", [
@@ -193,12 +221,12 @@ class TicketApiTest extends TestCase
 
     public function test_store_reply_forbidden_for_unauthorized_user(): void
     {
-        $ticket = Ticket::firstWhere('user_id', $this->user->id);
+        $otherTicket = Ticket::query()
+            ->where('user_id', '!=', $this->requester->id)
+            ->firstOrFail();
 
-        $requester = User::firstWhere('email', 'requester@helpdesk.test');
-
-        $response = $this->actingAs($requester)
-            ->postJson("/api/v1/tickets/{$ticket->id}/replies", [
+        $response = $this->actingAs($this->requester)
+            ->postJson("/api/v1/tickets/{$otherTicket->id}/replies", [
                 'body' => 'Should not work',
             ]);
 
@@ -207,7 +235,7 @@ class TicketApiTest extends TestCase
 
     public function test_store_reply_for_closed_ticket_returns_422(): void
     {
-        $ticket = Ticket::firstWhere('user_id', $this->user->id);
+        $ticket = $this->requesterTicket;
 
         $ticket->forceFill([
             'status' => TicketStatus::Closed,
@@ -248,9 +276,18 @@ class TicketApiTest extends TestCase
 
     public function test_store_ticket_forbidden_for_unauthorized_user(): void
     {
-        $requester = User::firstWhere('email', 'requester@helpdesk.test');
+        $role = Role::query()->create([
+            'name' => 'observer',
+            'label' => 'Observer',
+        ]);
 
-        $response = $this->actingAs($requester)
+        $viewer = User::factory()->create([
+            'role_id' => $role->id,
+            'email_verified_at' => now(),
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($viewer)
             ->postJson('/api/v1/tickets', [
                 'subject' => 'Should not work',
                 'description' => 'Nowhere',
@@ -299,7 +336,7 @@ class TicketApiTest extends TestCase
                     ],
                 ],
             ])
-            ->assertJsonCount(Category::count(), 'data');
+            ->assertJsonCount(min(25, Category::count()), 'data');
     }
 
     public function test_categories_index_filters_by_department(): void
@@ -330,6 +367,6 @@ class TicketApiTest extends TestCase
                     ],
                 ],
             ])
-            ->assertJsonCount(\App\Models\Department::count(), 'data');
+            ->assertJsonCount(min(25, Department::count()), 'data');
     }
 }

@@ -2,24 +2,19 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Http\Resources\Json\ResourceCollection;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
 
-abstract class ApiController
+abstract class ApiController extends Controller
 {
-    protected function json(mixed $data, int $status = 200): \Illuminate\Http\JsonResponse
+    /**
+     * Page size from ?per_page, clamped so a client cannot ask for the whole
+     * table in one request.
+     */
+    protected function perPage(Request $request, int $default = 25, int $max = 100): int
     {
-        return \Illuminate\Http\JsonResponse::create($data, $status);
-    }
+        $perPage = $request->integer('per_page', $default);
 
-    protected function collection(ResourceCollection $collection): AnonymousResourceCollection
-    {
-        return $collection;
-    }
-
-    protected function resource(JsonResource $resource): JsonResource
-    {
-        return $resource;
+        return max(1, min($max, $perPage > 0 ? $perPage : $default));
     }
 }

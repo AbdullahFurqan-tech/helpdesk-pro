@@ -13,7 +13,10 @@ use App\Policies\DepartmentPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\TicketPolicy;
 use App\Policies\UserPolicy;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -33,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerAuthorization();
+        $this->registerRateLimiting();
 
         // Live counters for the shell, so the sidebar and bell never show stale zeros.
         View::composer('layouts.partials.sidebar', function ($view): void {
@@ -59,6 +63,17 @@ class AppServiceProvider extends ServiceProvider
                 'recentNotifications' => $user->notifications()->latest()->limit(6)->get(),
                 'unreadNotifications' => $user->unreadNotifications()->count(),
             ]);
+        });
+    }
+
+    /**
+     * The API allows 60 authenticated calls a minute per user, or per IP when
+     * the request is not authenticated yet. The login form has its own limiter.
+     */
+    private function registerRateLimiting(): void
+    {
+        RateLimiter::for('api', function (Request $request) {
+            return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
     }
 

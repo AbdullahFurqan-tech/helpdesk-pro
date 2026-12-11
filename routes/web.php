@@ -1,8 +1,5 @@
 <?php
 
-use App\Http\Controllers\Api\V1\TicketApiController;
-use App\Http\Controllers\Api\V1\CategoryApiController;
-use App\Http\Controllers\Api\V1\DepartmentApiController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\CategoryController;
@@ -24,20 +21,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome');
-
-Route::middleware(['auth:sanctum'])->prefix('api/v1')->name('api.v1.')->group(function () {
-    Route::get('tickets', [TicketApiController::class, 'index']);
-    Route::post('tickets', [TicketApiController::class, 'store']);
-    Route::get('tickets/{ticket}', [TicketApiController::class, 'show'])
-        ->whereNumber('ticket');
-    Route::get('tickets/{ticket}/replies', [TicketApiController::class, 'replies'])
-        ->whereNumber('ticket');
-    Route::post('tickets/{ticket}/replies', [TicketApiController::class, 'storeReply'])
-        ->whereNumber('ticket')
-        ->middleware('throttle:60,1');
-    Route::get('categories', [CategoryApiController::class, 'index']);
-    Route::get('departments', [DepartmentApiController::class, 'index']);
-});
 
 Route::middleware(['auth', 'verified', 'active'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
