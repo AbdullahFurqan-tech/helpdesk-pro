@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use App\Enums\TicketStatus;
 use App\Models\Department;
 use App\Models\Role;
-use App\Models\Ticket;
 use App\Models\TicketReply;
 use App\Models\User;
 use App\Support\AuditLogger;
+use App\Support\ReportMetrics;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -51,16 +51,19 @@ class UserController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        // One role read supplies the filter list and the per-role totals.
+        $roles = Role::query()->withCount('users')->orderBy('name')->get();
+
         return view('users.index', [
             'users' => $users,
             'filters' => $filters,
-            'roles' => Role::query()->orderBy('name')->get(),
+            'roles' => $roles,
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
             'counts' => [
                 'all' => User::query()->count(),
-                'admins' => User::query()->whereHas('role', fn (Builder $q) => $q->where('name', Role::ADMIN))->count(),
-                'agents' => User::query()->whereHas('role', fn (Builder $q) => $q->where('name', Role::AGENT))->count(),
-                'requesters' => User::query()->whereHas('role', fn (Builder $q) => $q->where('name', Role::REQUESTER))->count(),
+                'admins' => (int) ($roles->firstWhere('name', Role::ADMIN)?->users_count ?? 0),
+                'agents' => (int) ($roles->firstWhere('name', Role::AGENT)?->users_count ?? 0),
+                'requesters' => (int) ($roles->firstWhere('name', Role::REQUESTER)?->users_count ?? 0),
             ],
         ]);
     }
@@ -113,8 +116,6 @@ class UserController extends Controller
             ->whereIn('status', [TicketStatus::Resolved->value, TicketStatus::Closed->value])
             ->count();
 
-        $responded = $user->tickets()->whereNotNull('first_response_at')->get(['created_at', 'first_response_at']);
-
         return view('users.show', [
             'user' => $user,
             'tickets' => $tickets,
@@ -122,9 +123,11 @@ class UserController extends Controller
                 'opened' => $user->tickets()->count(),
                 'open' => $user->tickets()->active()->count(),
                 'resolved' => $resolved,
-                'avg_first_response' => $responded->isEmpty()
-                    ? null
-                    : (int) round($responded->avg(fn (Ticket $ticket) => $ticket->created_at->diffInMinutes($ticket->first_response_at))),
+                'avg_first_response' => ReportMetrics::averageMinutes(
+                    $user->tickets()->whereNotNull('first_response_at')->getQuery(),
+                    'created_at',
+                    'first_response_at',
+                ),
             ],
             'replies' => TicketReply::query()
                 ->where('user_id', $user->id)

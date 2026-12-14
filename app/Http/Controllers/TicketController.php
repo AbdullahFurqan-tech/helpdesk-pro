@@ -81,7 +81,6 @@ class TicketController extends Controller
             'department',
             'category',
             'tags',
-            'attachments.uploader',
             'statusHistories.user',
             'assignments.user',
             'assignments.assignedBy',
@@ -89,6 +88,21 @@ class TicketController extends Controller
 
         // The conversation (replies, internal notes and attachments) is its own
         // Livewire component, so the page only loads what the panels beside it need.
+        // One grouped read per person instead of one count per figure.
+        $requesterCounts = Ticket::query()
+            ->where('user_id', $ticket->user_id)
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $agentCounts = $ticket->agent === null ? collect() : Ticket::query()
+            ->where('assigned_to', $ticket->agent->getKey())
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $settled = [TicketStatus::Resolved->value, TicketStatus::Closed->value];
+
         return view('tickets.show', [
             'ticket' => $ticket,
             'canManage' => $canManage,
@@ -96,17 +110,13 @@ class TicketController extends Controller
             'canViewRequester' => $canViewRequester,
             'slaRule' => SlaRule::resolve($ticket->priority, $ticket->department_id),
             'requesterStats' => [
-                'opened' => Ticket::where('user_id', $ticket->user_id)->count(),
-                'open' => Ticket::where('user_id', $ticket->user_id)->active()->count(),
-                'resolved' => Ticket::where('user_id', $ticket->user_id)
-                    ->whereIn('status', [TicketStatus::Resolved->value, TicketStatus::Closed->value])
-                    ->count(),
+                'opened' => (int) $requesterCounts->sum(),
+                'open' => (int) $requesterCounts->only(TicketStatus::activeValues())->sum(),
+                'resolved' => (int) $requesterCounts->only($settled)->sum(),
             ],
             'agentStats' => $ticket->agent === null ? null : [
-                'active' => $ticket->agent->assignedTickets()->active()->count(),
-                'resolved' => $ticket->agent->assignedTickets()
-                    ->whereIn('status', [TicketStatus::Resolved->value, TicketStatus::Closed->value])
-                    ->count(),
+                'active' => (int) $agentCounts->only(TicketStatus::activeValues())->sum(),
+                'resolved' => (int) $agentCounts->only($settled)->sum(),
             ],
         ]);
     }

@@ -91,7 +91,7 @@ class TicketList extends Component
         $user = auth()->user();
 
         $tickets = Ticket::query()
-            ->with(['requester', 'agent', 'department', 'category', 'tags'])
+            ->with(['requester', 'agent', 'department', 'category'])
             ->visibleTo($user)
             ->when($this->search !== '', function (Builder $query): void {
                 $term = $this->search;

@@ -71,9 +71,7 @@ final class TicketMeta
      */
     public static function firstResponseHours(TicketPriority $priority, ?int $departmentId = null): int
     {
-        return SlaRule::resolve($priority, $departmentId)?->first_response_hours
-            ?? self::priority($priority)?->first_response_hours
-            ?? 8;
+        return self::slaHours($priority, $departmentId)['first_response'];
     }
 
     /**
@@ -81,9 +79,25 @@ final class TicketMeta
      */
     public static function resolutionHours(TicketPriority $priority, ?int $departmentId = null): int
     {
-        return SlaRule::resolve($priority, $departmentId)?->resolution_hours
-            ?? self::priority($priority)?->resolution_hours
-            ?? 72;
+        return self::slaHours($priority, $departmentId)['resolution'];
+    }
+
+    /**
+     * Both targets in one lookup: the matching rule wins, then the priority
+     * settings, then the built-in default. One read serves both clocks, so a
+     * ticket is created or re-routed with fewer queries.
+     *
+     * @return array{first_response: int, resolution: int}
+     */
+    public static function slaHours(TicketPriority $priority, ?int $departmentId = null): array
+    {
+        $rule = SlaRule::resolve($priority, $departmentId);
+        $settings = $rule === null ? self::priority($priority) : null;
+
+        return [
+            'first_response' => $rule?->first_response_hours ?? $settings?->first_response_hours ?? 8,
+            'resolution' => $rule?->resolution_hours ?? $settings?->resolution_hours ?? 72,
+        ];
     }
 
     /**
