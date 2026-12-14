@@ -226,12 +226,27 @@ final class ReportMetrics
             $query->whereBetween('created_at', [$range->from, $range->to]);
         }
 
-        $minutes = $query
-            ->get(['created_at', 'first_response_at'])
-            ->map(fn (Ticket $ticket): int => max(0, (int) $ticket->created_at->diffInMinutes($ticket->first_response_at)))
-            ->filter();
+        return self::averageMinutes($query, 'created_at', 'first_response_at');
+    }
 
-        return $minutes->isEmpty() ? null : (int) round($minutes->avg());
+    /**
+     * Mean minutes between two columns, computed by the database.
+     *
+     * The whole history never has to be loaded to average it. Minute
+     * arithmetic differs per driver, so the expression follows the
+     * connection in use. An empty set returns null.
+     */
+    public static function averageMinutes(Builder $query, string $from, string $to): ?int
+    {
+        $expression = match ($query->getConnection()->getDriverName()) {
+            'sqlite' => "avg((julianday({$to}) - julianday({$from})) * 1440)",
+            'pgsql' => "avg(extract(epoch from ({$to} - {$from})) / 60)",
+            default => "avg(timestampdiff(minute, {$from}, {$to}))",
+        };
+
+        $row = $query->selectRaw("{$expression} as avg_minutes")->first();
+
+        return $row?->avg_minutes === null ? null : (int) round((float) $row->avg_minutes);
     }
 
     /**

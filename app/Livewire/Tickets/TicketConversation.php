@@ -4,7 +4,6 @@ namespace App\Livewire\Tickets;
 
 use App\Models\Ticket;
 use App\Models\TicketAttachment;
-use App\Models\TicketReply;
 use App\Support\TicketAttachments;
 use App\Support\TicketWorkflow;
 use Illuminate\Contracts\View\View;
@@ -13,6 +12,7 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 
 /**
@@ -32,7 +32,7 @@ class TicketConversation extends Component
 
     public bool $is_internal = false;
 
-    /** @var array<int, \Livewire\Features\SupportFileUploads\TemporaryUploadedFile> */
+    /** @var array<int, TemporaryUploadedFile> */
     public array $attachments = [];
 
     public ?string $feedback = null;
@@ -121,10 +121,12 @@ class TicketConversation extends Component
         $user = auth()->user();
         $canManage = $user->canManageTickets();
 
-        $this->ticket->load(['requester', 'attachments.uploader']);
+        // Attachments carry their reply so the policy check never queries per
+        // file, and each author arrives with the role the staff badge needs.
+        $this->ticket->load(['requester', 'attachments.reply']);
 
         $replies = $this->ticket->replies()
-            ->with(['author', 'attachments'])
+            ->with(['author.role.permissions', 'attachments.reply'])
             ->when(! $canManage, fn (Builder $query) => $query->public())
             ->oldest()
             ->get();

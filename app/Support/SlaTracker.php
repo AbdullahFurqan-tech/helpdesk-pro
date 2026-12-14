@@ -50,6 +50,25 @@ final class SlaTracker
     }
 
     /**
+     * Both deadlines for a ticket opened now, from one rule lookup.
+     *
+     * @return array{response_due_at: Carbon, due_at: Carbon}
+     */
+    public static function deadlines(
+        TicketPriority $priority,
+        ?int $departmentId = null,
+        ?CarbonInterface $from = null,
+    ): array {
+        $hours = TicketMeta::slaHours($priority, $departmentId);
+        $start = self::from($from);
+
+        return [
+            'response_due_at' => $start->copy()->addHours($hours['first_response']),
+            'due_at' => $start->copy()->addHours($hours['resolution']),
+        ];
+    }
+
+    /**
      * The state of one clock.
      *
      * A ticket is at risk when the remaining time is inside the configured

@@ -8,6 +8,7 @@ use App\Enums\TicketStatus;
 use App\Models\Department;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\ReportMetrics;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 
@@ -53,11 +54,29 @@ class AnalyticsController extends Controller
 
         $maxSeries = max(1, $series->max(fn (array $row) => max($row['created'], $row['resolved'])));
 
-        $answered = Ticket::query()->whereNotNull('first_response_at')->get(['created_at', 'first_response_at']);
-        $resolved = Ticket::query()->whereNotNull('resolved_at')->get(['created_at', 'resolved_at']);
+        // Averages and the on-time share are computed by the database, so a
+        // long ticket history is never loaded into memory.
+        $firstResponseAverage = ReportMetrics::averageMinutes(
+            Ticket::query()->whereNotNull('first_response_at'),
+            'created_at',
+            'first_response_at',
+        );
 
-        $dueTracked = Ticket::query()->whereNotNull('due_at')->whereNotNull('resolved_at')->get(['due_at', 'resolved_at']);
-        $onTime = $dueTracked->filter(fn (Ticket $ticket) => $ticket->resolved_at->lessThanOrEqualTo($ticket->due_at))->count();
+        $resolutionAverage = ReportMetrics::averageMinutes(
+            Ticket::query()->whereNotNull('resolved_at'),
+            'created_at',
+            'resolved_at',
+        );
+
+        $slaSample = Ticket::query()
+            ->whereNotNull('due_at')
+            ->whereNotNull('resolved_at')
+            ->selectRaw('count(*) as total')
+            ->selectRaw('sum(case when resolved_at <= due_at then 1 else 0 end) as on_time')
+            ->first();
+
+        $onTime = (int) ($slaSample->on_time ?? 0);
+        $measured = (int) ($slaSample->total ?? 0);
 
         // Written by the five-minute SLA check, so this is the last known state.
         $slaCounts = Ticket::query()
@@ -74,14 +93,10 @@ class AnalyticsController extends Controller
                 'unassigned' => Ticket::query()->whereNull('assigned_to')->active()->count(),
             ],
             'averages' => [
-                'first_response' => $answered->isEmpty()
-                    ? null
-                    : (int) round($answered->avg(fn (Ticket $ticket) => $ticket->created_at->diffInMinutes($ticket->first_response_at))),
-                'resolution' => $resolved->isEmpty()
-                    ? null
-                    : (int) round($resolved->avg(fn (Ticket $ticket) => $ticket->created_at->diffInMinutes($ticket->resolved_at))),
-                'sla' => $dueTracked->isEmpty() ? null : (int) round($onTime / $dueTracked->count() * 100),
-                'sla_sample' => $dueTracked->count(),
+                'first_response' => $firstResponseAverage,
+                'resolution' => $resolutionAverage,
+                'sla' => $measured === 0 ? null : (int) round($onTime / $measured * 100),
+                'sla_sample' => $measured,
             ],
             'series' => $series,
             'maxSeries' => $maxSeries,

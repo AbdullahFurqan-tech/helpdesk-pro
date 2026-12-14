@@ -30,12 +30,16 @@ class TeamController extends Controller
             ->paginate(20)
             ->withQueryString();
 
+        // The role list carries its own member counts, so the two totals below
+        // cost nothing extra.
+        $roles = Role::query()->withCount('users')->orderBy('id')->get();
+
         return view('team.index', [
             'members' => $members,
-            'roles' => Role::query()->orderBy('id')->get(),
+            'roles' => $roles,
             'roleName' => $roleName,
-            'totalAgents' => User::whereHas('role', fn (Builder $query) => $query->where('name', Role::AGENT))->count(),
-            'totalRequesters' => User::whereHas('role', fn (Builder $query) => $query->where('name', Role::REQUESTER))->count(),
+            'totalAgents' => (int) ($roles->firstWhere('name', Role::AGENT)?->users_count ?? 0),
+            'totalRequesters' => (int) ($roles->firstWhere('name', Role::REQUESTER)?->users_count ?? 0),
         ]);
     }
 }

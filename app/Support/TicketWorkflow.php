@@ -46,8 +46,8 @@ final class TicketWorkflow
                 'category_id' => $category->id,
                 'status' => TicketStatus::Open,
                 'priority' => $priority,
-                'response_due_at' => SlaTracker::responseDeadline($priority, $departmentId),
-                'due_at' => SlaTracker::resolutionDeadline($priority, $departmentId),
+                // Both clocks from one SLA rule lookup.
+                ...SlaTracker::deadlines($priority, $departmentId),
                 'sla_status' => SlaStatus::Normal,
             ]);
 
@@ -192,12 +192,7 @@ final class TicketWorkflow
         // A new priority restarts both clocks, because the promise changed.
         $ticket->forceFill([
             'priority' => $next,
-            'response_due_at' => $ticket->isFinal()
-                ? $ticket->response_due_at
-                : SlaTracker::responseDeadline($next, $ticket->department_id),
-            'due_at' => $ticket->isFinal()
-                ? $ticket->due_at
-                : SlaTracker::resolutionDeadline($next, $ticket->department_id),
+            ...($ticket->isFinal() ? [] : SlaTracker::deadlines($next, $ticket->department_id)),
             'sla_status' => $ticket->isFinal() ? $ticket->sla_status : SlaStatus::Normal,
         ])->save();
 
@@ -244,12 +239,7 @@ final class TicketWorkflow
         // The destination department's SLA rules decide the new deadlines.
         $ticket->forceFill([
             'department_id' => $departmentId,
-            'response_due_at' => $ticket->isFinal()
-                ? $ticket->response_due_at
-                : SlaTracker::responseDeadline($ticket->priority, $departmentId),
-            'due_at' => $ticket->isFinal()
-                ? $ticket->due_at
-                : SlaTracker::resolutionDeadline($ticket->priority, $departmentId),
+            ...($ticket->isFinal() ? [] : SlaTracker::deadlines($ticket->priority, $departmentId)),
             'sla_status' => $ticket->isFinal() ? $ticket->sla_status : SlaStatus::Normal,
         ])->save();
 
