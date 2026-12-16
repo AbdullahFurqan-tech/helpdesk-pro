@@ -1,0 +1,4 @@
+# Laravel scheduler for Helpdesk Pro. Run "crontab -e" as the app user and add
+# this line. It starts the scheduler every minute; the scheduler then runs the
+# five-minute helpdesk:check-sla command.
+* * * * * cd /var/www/helpdesk-pro && /usr/bin/php artisan schedule:run >> /dev/null 2>&1
