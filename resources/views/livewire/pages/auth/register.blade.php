@@ -5,6 +5,7 @@ use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules;
 use Livewire\Attributes\Layout;
 use Livewire\Volt\Component;
@@ -15,6 +16,8 @@ new #[Layout('layouts.guest')] class extends Component
 
     public string $email = '';
 
+    public string $role = Role::REQUESTER;
+
     public string $password = '';
 
     public string $password_confirmation = '';
@@ -22,26 +25,38 @@ new #[Layout('layouts.guest')] class extends Component
     /**
      * Handle an incoming registration request.
      *
-     * Public sign-up always creates a requester. Staff accounts carry ticket
-     * powers, so an administrator provisions them instead of letting the
-     * sign-up form choose a role.
+     * New accounts choose between requester and agent. Administrators are
+     * never offered here: they carry full desk control and are provisioned
+     * by an existing administrator.
      */
     public function register(): void
     {
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
+            'role' => ['required', 'string', Rule::in([Role::REQUESTER, Role::AGENT])],
             'password' => ['required', 'string', 'confirmed', Rules\Password::defaults()],
         ]);
 
         $validated['password'] = Hash::make($validated['password']);
 
-        $role = Role::query()->firstOrCreate(
-            ['name' => Role::REQUESTER],
-            [
+        $roleName = $validated['role'];
+        unset($validated['role']);
+
+        $defaults = match ($roleName) {
+            Role::AGENT => [
+                'label' => 'Support Agent',
+                'description' => 'Handles, replies to and resolves tickets assigned to them.',
+            ],
+            default => [
                 'label' => 'Requester',
                 'description' => 'Opens tickets and follows their progress.',
             ],
+        };
+
+        $role = Role::query()->firstOrCreate(
+            ['name' => $roleName],
+            $defaults,
         );
 
         if (! $role->permissions()->exists()) {
@@ -75,6 +90,16 @@ new #[Layout('layouts.guest')] class extends Component
             <x-input-label for="email" :value="__('Email')" />
             <x-text-input wire:model="email" id="email" class="block mt-1 w-full" type="email" name="email" required autocomplete="username" />
             <x-input-error :messages="$errors->get('email')" class="mt-2" />
+        </div>
+
+        <!-- Account Type -->
+        <div class="mt-4">
+            <x-input-label for="role" :value="__('Account type')" />
+            <select wire:model="role" id="role" name="role" required class="block mt-1 w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                <option value="{{ \App\Models\Role::REQUESTER }}" @selected(old('role', $role) === \App\Models\Role::REQUESTER)>{{ __('Requester — I open tickets') }}</option>
+                <option value="{{ \App\Models\Role::AGENT }}" @selected(old('role', $role) === \App\Models\Role::AGENT)>{{ __('Support Agent — I work on tickets') }}</option>
+            </select>
+            <x-input-error :messages="$errors->get('role')" class="mt-2" />
         </div>
 
         <!-- Password -->
